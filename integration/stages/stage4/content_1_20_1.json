@@ -1,0 +1,1609 @@
+{
+  "meta": {
+    "title": "Minecraft Java 1.20.1 Forge 版游戏内容清单",
+    "gameVersion": "1.20.1",
+    "loader": "Forge（模组加载器，不新增原版内容）",
+    "source": "minecraft-data 1.20 官方注册表 + 原版机制说明",
+    "counts": {
+      "blocks": 1003,
+      "itemsRegistry": 1255,
+      "mobs": 80,
+      "biomes": 64,
+      "dimensions": 3
+    },
+    "note": "Forge 只是加载器，下列为 1.20.1 原版全部内容；模组新增内容需另装，不在本清单。"
+  },
+  "dimensions": [
+    {
+      "id": "overworld",
+      "zh": "主世界（Overworld）",
+      "desc": "玩家出生的维度，包含平原、森林、海洋、沙漠、山地、洞穴等 54 个群系，昼夜循环，主世界资源生成于此。",
+      "features": [
+        "主世界生存与建造",
+        "矿物：煤/铁/铜/金/红石/青金石/钻石/绿宝石",
+        "村庄、神殿、地牢、要塞等结构",
+        "夜晚生成敌对怪物"
+      ]
+    },
+    {
+      "id": "nether",
+      "zh": "下界（The Nether）",
+      "desc": "由黑曜石框架传送门进入的地狱维度，5 个群系，岩浆与危险生物，与主世界 1:8 距离对应。",
+      "features": [
+        "下界要塞、堡垒遗迹",
+        "烈焰棒、下界石英、下界合金材料来源",
+        "岩浆海、灵魂沙、诡异/绯红森林",
+        "凋灵骷髅、猪灵、恶魂等"
+      ]
+    },
+    {
+      "id": "end",
+      "zh": "末地（The End）",
+      "desc": "通过末地传送门进入的漂浮岛屿维度，5 个群系，末影龙所在地。",
+      "features": [
+        "末影龙BOSS战",
+        "末地城、末地船、潜影贝",
+        "紫颂植物、末地石",
+        "击败后获得龙蛋与终末诗"
+      ]
+    }
+  ],
+  "biomes": {
+    "overworld": [
+      {
+        "id": "badlands",
+        "zh": "恶地",
+        "category": "mesa",
+        "temperature": 2.0,
+        "precipitation": false
+      },
+      {
+        "id": "bamboo_jungle",
+        "zh": "竹林",
+        "category": "jungle",
+        "temperature": 0.95,
+        "precipitation": true
+      },
+      {
+        "id": "beach",
+        "zh": "沙滩",
+        "category": "beach",
+        "temperature": 0.8,
+        "precipitation": true
+      },
+      {
+        "id": "birch_forest",
+        "zh": "白桦森林",
+        "category": "forest",
+        "temperature": 0.6,
+        "precipitation": true
+      },
+      {
+        "id": "cherry_grove",
+        "zh": "樱花树林",
+        "category": "forest",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "cold_ocean",
+        "zh": "冷水海洋",
+        "category": "ocean",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "dark_forest",
+        "zh": "黑森林",
+        "category": "forest",
+        "temperature": 0.7,
+        "precipitation": true
+      },
+      {
+        "id": "deep_cold_ocean",
+        "zh": "深冷水海洋",
+        "category": "ocean",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "deep_dark",
+        "zh": "深暗之域",
+        "category": "underground",
+        "temperature": 0.8,
+        "precipitation": true
+      },
+      {
+        "id": "deep_frozen_ocean",
+        "zh": "深冰冻海洋",
+        "category": "ocean",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "deep_lukewarm_ocean",
+        "zh": "深温水海洋",
+        "category": "ocean",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "deep_ocean",
+        "zh": "深海",
+        "category": "ocean",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "desert",
+        "zh": "沙漠",
+        "category": "desert",
+        "temperature": 2.0,
+        "precipitation": false
+      },
+      {
+        "id": "dripstone_caves",
+        "zh": "滴水石洞穴",
+        "category": "underground",
+        "temperature": 0.8,
+        "precipitation": true
+      },
+      {
+        "id": "eroded_badlands",
+        "zh": "风蚀恶地",
+        "category": "mesa",
+        "temperature": 2.0,
+        "precipitation": false
+      },
+      {
+        "id": "flower_forest",
+        "zh": "繁花森林",
+        "category": "forest",
+        "temperature": 0.7,
+        "precipitation": true
+      },
+      {
+        "id": "forest",
+        "zh": "森林",
+        "category": "forest",
+        "temperature": 0.7,
+        "precipitation": true
+      },
+      {
+        "id": "frozen_ocean",
+        "zh": "冰冻海洋",
+        "category": "ocean",
+        "temperature": 0.0,
+        "precipitation": true
+      },
+      {
+        "id": "frozen_peaks",
+        "zh": "冰封山峰",
+        "category": "ice",
+        "temperature": -0.7,
+        "precipitation": true
+      },
+      {
+        "id": "frozen_river",
+        "zh": "冰冻河流",
+        "category": "ice",
+        "temperature": 0.0,
+        "precipitation": true
+      },
+      {
+        "id": "grove",
+        "zh": "积雪山麓树林",
+        "category": "forest",
+        "temperature": -0.2,
+        "precipitation": true
+      },
+      {
+        "id": "ice_spikes",
+        "zh": "冰刺平原",
+        "category": "ice",
+        "temperature": 0.0,
+        "precipitation": true
+      },
+      {
+        "id": "jagged_peaks",
+        "zh": "尖峭山峰",
+        "category": "mountain",
+        "temperature": -0.7,
+        "precipitation": true
+      },
+      {
+        "id": "jungle",
+        "zh": "丛林",
+        "category": "jungle",
+        "temperature": 0.95,
+        "precipitation": true
+      },
+      {
+        "id": "lukewarm_ocean",
+        "zh": "温水海洋",
+        "category": "ocean",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "lush_caves",
+        "zh": "繁茂洞穴",
+        "category": "underground",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "mangrove_swamp",
+        "zh": "红树沼泽",
+        "category": "forest",
+        "temperature": 0.8,
+        "precipitation": true
+      },
+      {
+        "id": "meadow",
+        "zh": "草甸",
+        "category": "mountain",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "mushroom_fields",
+        "zh": "蘑菇岛",
+        "category": "mushroom",
+        "temperature": 0.9,
+        "precipitation": true
+      },
+      {
+        "id": "ocean",
+        "zh": "海洋",
+        "category": "ocean",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "old_growth_birch_forest",
+        "zh": "原始白桦森林",
+        "category": "forest",
+        "temperature": 0.6,
+        "precipitation": true
+      },
+      {
+        "id": "old_growth_pine_taiga",
+        "zh": "原始松木针叶林",
+        "category": "taiga",
+        "temperature": 0.3,
+        "precipitation": true
+      },
+      {
+        "id": "old_growth_spruce_taiga",
+        "zh": "原始云杉针叶林",
+        "category": "taiga",
+        "temperature": 0.25,
+        "precipitation": true
+      },
+      {
+        "id": "plains",
+        "zh": "平原",
+        "category": "plains",
+        "temperature": 0.8,
+        "precipitation": true
+      },
+      {
+        "id": "river",
+        "zh": "河流",
+        "category": "river",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "savanna",
+        "zh": "热带草原",
+        "category": "savanna",
+        "temperature": 2.0,
+        "precipitation": false
+      },
+      {
+        "id": "savanna_plateau",
+        "zh": "热带高原",
+        "category": "savanna",
+        "temperature": 2.0,
+        "precipitation": false
+      },
+      {
+        "id": "snowy_beach",
+        "zh": "积雪沙滩",
+        "category": "beach",
+        "temperature": 0.05,
+        "precipitation": true
+      },
+      {
+        "id": "snowy_plains",
+        "zh": "积雪平原",
+        "category": "plains",
+        "temperature": 0.0,
+        "precipitation": true
+      },
+      {
+        "id": "snowy_slopes",
+        "zh": "积雪坡地",
+        "category": "mountain",
+        "temperature": -0.3,
+        "precipitation": true
+      },
+      {
+        "id": "snowy_taiga",
+        "zh": "积雪针叶林",
+        "category": "taiga",
+        "temperature": -0.5,
+        "precipitation": true
+      },
+      {
+        "id": "sparse_jungle",
+        "zh": "稀疏丛林",
+        "category": "jungle",
+        "temperature": 0.95,
+        "precipitation": true
+      },
+      {
+        "id": "stony_peaks",
+        "zh": "石峰",
+        "category": "mountain",
+        "temperature": 1.0,
+        "precipitation": true
+      },
+      {
+        "id": "stony_shore",
+        "zh": "石质海岸",
+        "category": "beach",
+        "temperature": 0.2,
+        "precipitation": true
+      },
+      {
+        "id": "sunflower_plains",
+        "zh": "向日葵平原",
+        "category": "plains",
+        "temperature": 0.8,
+        "precipitation": true
+      },
+      {
+        "id": "swamp",
+        "zh": "沼泽",
+        "category": "swamp",
+        "temperature": 0.8,
+        "precipitation": true
+      },
+      {
+        "id": "taiga",
+        "zh": "针叶林",
+        "category": "taiga",
+        "temperature": 0.25,
+        "precipitation": true
+      },
+      {
+        "id": "the_void",
+        "zh": "虚空（自定义/超平坦）",
+        "category": "none",
+        "temperature": 0.5,
+        "precipitation": false
+      },
+      {
+        "id": "warm_ocean",
+        "zh": "温暖海洋",
+        "category": "ocean",
+        "temperature": 0.5,
+        "precipitation": true
+      },
+      {
+        "id": "windswept_forest",
+        "zh": "风蚀森林",
+        "category": "forest",
+        "temperature": 0.2,
+        "precipitation": true
+      },
+      {
+        "id": "windswept_gravelly_hills",
+        "zh": "风蚀砾石山丘",
+        "category": "extreme_hills",
+        "temperature": 0.2,
+        "precipitation": true
+      },
+      {
+        "id": "windswept_hills",
+        "zh": "风蚀山丘",
+        "category": "extreme_hills",
+        "temperature": 0.2,
+        "precipitation": true
+      },
+      {
+        "id": "windswept_savanna",
+        "zh": "风蚀热带高原",
+        "category": "savanna",
+        "temperature": 2.0,
+        "precipitation": false
+      },
+      {
+        "id": "wooded_badlands",
+        "zh": "覆木恶地",
+        "category": "mesa",
+        "temperature": 2.0,
+        "precipitation": false
+      }
+    ],
+    "nether": [
+      {
+        "id": "basalt_deltas",
+        "zh": "玄武岩三角洲",
+        "category": "nether",
+        "temperature": 2.0,
+        "precipitation": false
+      },
+      {
+        "id": "crimson_forest",
+        "zh": "绯红森林",
+        "category": "nether",
+        "temperature": 2.0,
+        "precipitation": false
+      },
+      {
+        "id": "nether_wastes",
+        "zh": "下界荒地",
+        "category": "nether",
+        "temperature": 2.0,
+        "precipitation": false
+      },
+      {
+        "id": "soul_sand_valley",
+        "zh": "灵魂沙峡谷",
+        "category": "nether",
+        "temperature": 2.0,
+        "precipitation": false
+      },
+      {
+        "id": "warped_forest",
+        "zh": "诡异森林",
+        "category": "nether",
+        "temperature": 2.0,
+        "precipitation": false
+      }
+    ],
+    "end": [
+      {
+        "id": "end_barrens",
+        "zh": "末地荒漠",
+        "category": "the_end",
+        "temperature": 0.5,
+        "precipitation": false
+      },
+      {
+        "id": "end_highlands",
+        "zh": "末地高地",
+        "category": "the_end",
+        "temperature": 0.5,
+        "precipitation": false
+      },
+      {
+        "id": "end_midlands",
+        "zh": "末地内陆",
+        "category": "the_end",
+        "temperature": 0.5,
+        "precipitation": false
+      },
+      {
+        "id": "small_end_islands",
+        "zh": "小型末地岛",
+        "category": "the_end",
+        "temperature": 0.5,
+        "precipitation": false
+      },
+      {
+        "id": "the_end",
+        "zh": "末地中心岛",
+        "category": "the_end",
+        "temperature": 0.5,
+        "precipitation": false
+      }
+    ]
+  },
+  "mobs": {
+    "被动与友好": [
+      {
+        "id": "allay",
+        "zh": "悦灵",
+        "type": "被动",
+        "desc": "拾取并递送掉落物的小仙灵，可被音符方块重复发送物品。"
+      },
+      {
+        "id": "axolotl",
+        "zh": "美西螈",
+        "type": "被动",
+        "desc": "洞穴水中的两栖生物，会攻击水中敌怪并可被拎起放生。"
+      },
+      {
+        "id": "bat",
+        "zh": "蝙蝠",
+        "type": "被动",
+        "desc": "洞穴中飞行的无害小动物。"
+      },
+      {
+        "id": "camel",
+        "zh": "骆驼",
+        "type": "被动",
+        "desc": "沙漠村庄可骑乘的大型坐骑，能跳过一格宽障碍。"
+      },
+      {
+        "id": "cat",
+        "zh": "猫",
+        "type": "被动",
+        "desc": "驱赶苦力怕的家养宠物，由野猫驯服。"
+      },
+      {
+        "id": "chicken",
+        "zh": "鸡",
+        "type": "被动",
+        "desc": "下蛋、提供羽毛与鸡肉，可被小麦种子繁殖。"
+      },
+      {
+        "id": "cod",
+        "zh": "鳕鱼",
+        "type": "被动",
+        "desc": "普通海洋鱼类，水桶捕捉。"
+      },
+      {
+        "id": "cow",
+        "zh": "牛",
+        "type": "被动",
+        "desc": "提供皮革与牛肉，喂小麦繁殖，可挤奶。"
+      },
+      {
+        "id": "donkey",
+        "zh": "驴",
+        "type": "被动",
+        "desc": "可装箱子骑乘的驮兽。"
+      },
+      {
+        "id": "fox",
+        "zh": "狐狸",
+        "type": "被动",
+        "desc": "夜间活动，可被甜浆果繁殖并信任玩家。"
+      },
+      {
+        "id": "frog",
+        "zh": "青蛙",
+        "type": "被动",
+        "desc": "沼泽两栖生物，捕食小型史莱姆，产下蛙卵。"
+      },
+      {
+        "id": "glow_squid",
+        "zh": "发光鱿鱼",
+        "type": "被动",
+        "desc": "洞穴水中发光，掉落荧光墨囊。"
+      },
+      {
+        "id": "goat",
+        "zh": "山羊",
+        "type": "被动",
+        "desc": "山地生物，会跳跃并撞击方块，可挤奶。"
+      },
+      {
+        "id": "horse",
+        "zh": "马",
+        "type": "被动",
+        "desc": "可骑乘的坐骑，不同毛色与速度。"
+      },
+      {
+        "id": "iron_golem",
+        "zh": "铁傀儡",
+        "type": "友好护卫",
+        "desc": "守护村民的巨型护卫，攻击入侵者时投掷拳击。"
+      },
+      {
+        "id": "mooshroom",
+        "zh": "蘑菇牛",
+        "type": "被动",
+        "desc": "蘑菇岛上的红色蘑菇牛，可挤蘑菇汤。"
+      },
+      {
+        "id": "mule",
+        "zh": "骡",
+        "type": "被动",
+        "desc": "马与驴的后代，可驮箱骑乘，不能繁殖。"
+      },
+      {
+        "id": "ocelot",
+        "zh": "豹猫",
+        "type": "被动",
+        "desc": "丛林中的野生猫，不能直接驯服但会信任玩家。"
+      },
+      {
+        "id": "panda",
+        "zh": "熊猫",
+        "type": "被动",
+        "desc": "竹林生物，有不同性格，吃竹子繁殖。"
+      },
+      {
+        "id": "parrot",
+        "zh": "鹦鹉",
+        "type": "被动",
+        "desc": "丛林中可站肩的宠物，喂曲奇会中毒。"
+      },
+      {
+        "id": "pig",
+        "zh": "猪",
+        "type": "被动",
+        "desc": "提供猪肉，喂胡萝卜繁殖，可用鞍骑乘并拿胡萝卜钓竿引导。"
+      },
+      {
+        "id": "pufferfish",
+        "zh": "河豚",
+        "type": "被动",
+        "desc": "膨胀并中毒的鱼类，用于水肺药水酿造。"
+      },
+      {
+        "id": "rabbit",
+        "zh": "兔子",
+        "type": "被动",
+        "desc": "草原/沙漠小型生物，吃胡萝卜繁殖。"
+      },
+      {
+        "id": "salmon",
+        "zh": "鲑鱼",
+        "type": "被动",
+        "desc": "洄游鱼类。"
+      },
+      {
+        "id": "sheep",
+        "zh": "绵羊",
+        "type": "被动",
+        "desc": "提供羊毛与羊肉，染色后羊毛可保留颜色。"
+      },
+      {
+        "id": "sniffer",
+        "zh": "嗅探兽",
+        "type": "被动",
+        "desc": "远古生物，挖掘出古代种子（火把花/瓶子草）。"
+      },
+      {
+        "id": "snow_golem",
+        "zh": "雪傀儡",
+        "type": "友好护卫",
+        "desc": "用南瓜与雪块制作的护卫，扔雪球攻击，会留下雪迹。"
+      },
+      {
+        "id": "squid",
+        "zh": "鱿鱼",
+        "type": "被动",
+        "desc": "水中生物，掉落墨囊。"
+      },
+      {
+        "id": "strider",
+        "zh": "炽足兽",
+        "type": "被动",
+        "desc": "下界岩浆上行走的生物，可用诡异菌钓竿引导骑乘。"
+      },
+      {
+        "id": "tadpole",
+        "zh": "蝌蚪",
+        "type": "被动",
+        "desc": "青蛙幼体，水中生长为青蛙。"
+      },
+      {
+        "id": "trader_llama",
+        "zh": "行商羊驼",
+        "type": "被动",
+        "desc": "流浪商人携带的羊驼。"
+      },
+      {
+        "id": "tropical_fish",
+        "zh": "热带鱼",
+        "type": "被动",
+        "desc": "多样色彩的珊瑚鱼。"
+      },
+      {
+        "id": "turtle",
+        "zh": "海龟",
+        "type": "被动",
+        "desc": "海滩生物，在沙滩产卵，掉落鳞片用于海龟壳。"
+      },
+      {
+        "id": "villager",
+        "zh": "村民",
+        "type": "NPC",
+        "desc": "各职业村民，可交易获得物品与资源。"
+      },
+      {
+        "id": "wandering_trader",
+        "zh": "流浪商人",
+        "type": "NPC",
+        "desc": "随机出现，出售稀有商品，可驱赶羊驼。"
+      }
+    ],
+    "中立": [
+      {
+        "id": "bee",
+        "zh": "蜜蜂",
+        "type": "中立",
+        "desc": "采花酿蜜，被攻击会群体反击；可繁殖产出蜂蜜。"
+      },
+      {
+        "id": "dolphin",
+        "zh": "海豚",
+        "type": "中立",
+        "desc": "海洋哺乳动物，喂鱼会引领玩家找到沉船/遗迹。"
+      },
+      {
+        "id": "enderman",
+        "zh": "末影人",
+        "type": "中立",
+        "desc": "高瘦黑身生物，注视它会激怒，掉落末影珍珠。"
+      },
+      {
+        "id": "llama",
+        "zh": "羊驼",
+        "type": "中立",
+        "desc": "可驮箱的驮兽，朝敌对目标吐口水。"
+      },
+      {
+        "id": "piglin",
+        "zh": "猪灵",
+        "type": "中立",
+        "desc": "下界生物，以物易物，玩家穿金装备不被攻击。"
+      },
+      {
+        "id": "polar_bear",
+        "zh": "北极熊",
+        "type": "中立",
+        "desc": "冰雪地带生物，护崽时攻击。"
+      },
+      {
+        "id": "spider",
+        "zh": "蜘蛛",
+        "type": "中立",
+        "desc": "夜间/黑暗中敌对，可爬墙。"
+      },
+      {
+        "id": "wolf",
+        "zh": "狼",
+        "type": "中立",
+        "desc": "可被骨头驯服为狗，攻击主人的敌人。"
+      },
+      {
+        "id": "zombified_piglin",
+        "zh": "僵尸猪灵",
+        "type": "中立",
+        "desc": "下界亡灵猪人，不主动攻击，群体反击。"
+      }
+    ],
+    "敌对": [
+      {
+        "id": "blaze",
+        "zh": "烈焰人",
+        "type": "敌对",
+        "desc": "下界要塞生物，发射火球，掉落烈焰棒。"
+      },
+      {
+        "id": "cave_spider",
+        "zh": "洞穴蜘蛛",
+        "type": "敌对",
+        "desc": "蛛网刷怪箱生成，攻击附带中毒。"
+      },
+      {
+        "id": "creeper",
+        "zh": "苦力怕",
+        "type": "敌对",
+        "desc": "靠近后爆炸的绿色怪物，被骷髅射杀掉落音乐唱片。"
+      },
+      {
+        "id": "drowned",
+        "zh": "溺尸",
+        "type": "敌对",
+        "desc": "水中僵尸，手持三叉戟攻击，掉落铜锭。"
+      },
+      {
+        "id": "elder_guardian",
+        "zh": "远古守卫者",
+        "type": "敌对首领",
+        "desc": "海底神殿首领，施加挖掘疲劳并激光攻击。"
+      },
+      {
+        "id": "endermite",
+        "zh": "末影螨",
+        "type": "敌对",
+        "desc": "末影珍珠散落生成的小型虫怪。"
+      },
+      {
+        "id": "evoker",
+        "zh": "唤魔者",
+        "type": "敌对",
+        "desc": "林地府邸袭击者，召唤尖牙与恼鬼。"
+      },
+      {
+        "id": "evoker_fangs",
+        "zh": "唤魔者尖牙",
+        "type": "敌对",
+        "desc": "唤魔者召唤的伤害性尖牙实体。"
+      },
+      {
+        "id": "ghast",
+        "zh": "恶魂",
+        "type": "敌对",
+        "desc": "下界漂浮的白色巨灵，发射爆炸火球。"
+      },
+      {
+        "id": "giant",
+        "zh": "巨人",
+        "type": "敌对",
+        "desc": "巨型僵尸，自然不生成。"
+      },
+      {
+        "id": "guardian",
+        "zh": "守卫者",
+        "type": "敌对",
+        "desc": "海底神殿生物，激光攻击。"
+      },
+      {
+        "id": "hoglin",
+        "zh": "猪兽",
+        "type": "敌对",
+        "desc": "绯红森林大型生物，攻击玩家，掉落生猪排。"
+      },
+      {
+        "id": "husk",
+        "zh": "尸壳",
+        "type": "敌对",
+        "desc": "沙漠僵尸变体，攻击附带饥饿。"
+      },
+      {
+        "id": "illusioner",
+        "zh": "幻术师",
+        "type": "敌对",
+        "desc": "隐身分身的唤魔者同类，自然不生成。"
+      },
+      {
+        "id": "magma_cube",
+        "zh": "岩浆怪",
+        "type": "敌对",
+        "desc": "下界史莱姆，分裂跳跃。"
+      },
+      {
+        "id": "phantom",
+        "zh": "幻翼",
+        "type": "敌对",
+        "desc": "三天不睡觉后夜间在空中袭击的翼怪。"
+      },
+      {
+        "id": "piglin_brute",
+        "zh": "猪灵蛮兵",
+        "type": "敌对",
+        "desc": "堡垒遗迹中的精锐，无视金装备直接攻击。"
+      },
+      {
+        "id": "pillager",
+        "zh": "掠夺者",
+        "type": "敌对",
+        "desc": "袭击者，持弩射击，可在巡逻队/袭击中出现。"
+      },
+      {
+        "id": "ravager",
+        "zh": "劫掠兽",
+        "type": "敌对",
+        "desc": "袭击中的大型兽骑，冲撞破坏方块。"
+      },
+      {
+        "id": "shulker",
+        "zh": "潜影贝",
+        "type": "敌对",
+        "desc": "末地城生物，发射上浮弹药，外壳可防护。"
+      },
+      {
+        "id": "silverfish",
+        "zh": "蠹虫",
+        "type": "敌对",
+        "desc": "石缝中钻出的小虫，被惊动会成群涌出。"
+      },
+      {
+        "id": "skeleton",
+        "zh": "骷髅",
+        "type": "敌对",
+        "desc": "持弓远程射击的白骨怪物。"
+      },
+      {
+        "id": "skeleton_horse",
+        "zh": "骷髅马",
+        "type": "敌对",
+        "desc": "雷电陷阱生成的骷髅坐骑。"
+      },
+      {
+        "id": "slime",
+        "zh": "史莱姆",
+        "type": "敌对",
+        "desc": "沼泽/地下生物，分裂为小史莱姆。"
+      },
+      {
+        "id": "stray",
+        "zh": "流髑",
+        "type": "敌对",
+        "desc": "雪原骷髅变体，射出迟缓箭。"
+      },
+      {
+        "id": "vex",
+        "zh": "恼鬼",
+        "type": "敌对",
+        "desc": "唤魔者召唤的飞行小灵体。"
+      },
+      {
+        "id": "vindicator",
+        "zh": "卫道士",
+        "type": "敌对",
+        "desc": "林地府邸/袭击中的持斧近战者。"
+      },
+      {
+        "id": "warden",
+        "zh": "监守者",
+        "type": "敌对首领",
+        "desc": "深暗之域被幽匿尖啸体召唤的强大守护者，靠听觉攻击。"
+      },
+      {
+        "id": "witch",
+        "zh": "女巫",
+        "type": "敌对",
+        "desc": "投掷药水攻击，沼泽小屋生成。"
+      },
+      {
+        "id": "wither_skeleton",
+        "zh": "凋灵骷髅",
+        "type": "敌对",
+        "desc": "下界要塞黑骷髅，掉落凋灵骷髅头，造成凋零效果。"
+      },
+      {
+        "id": "zoglin",
+        "zh": "僵尸猪兽",
+        "type": "敌对",
+        "desc": "被僵尸化的猪兽，狂暴攻击。"
+      },
+      {
+        "id": "zombie",
+        "zh": "僵尸",
+        "type": "敌对",
+        "desc": "最常见的亡灵怪物，攻击村民与玩家。"
+      },
+      {
+        "id": "zombie_horse",
+        "zh": "僵尸马",
+        "type": "敌对",
+        "desc": "自然不生成的僵尸马。"
+      },
+      {
+        "id": "zombie_villager",
+        "zh": "僵尸村民",
+        "type": "敌对",
+        "desc": "被感染的村民，可用金苹果+虚弱药水治愈。"
+      }
+    ],
+    "BOSS": [
+      {
+        "id": "ender_dragon",
+        "zh": "末影龙",
+        "type": "BOSS",
+        "desc": "末地最终BOSS，击败后进入终末诗并获得龙蛋。"
+      },
+      {
+        "id": "wither",
+        "zh": "凋灵",
+        "type": "BOSS",
+        "desc": "用三个凋灵骷髅头+灵魂沙召唤的可攻击BOSS，掉落下界之星。"
+      }
+    ],
+    "载具与运输": [
+      {
+        "id": "boat",
+        "zh": "船",
+        "type": "Vehicles",
+        "desc": "玩家可乘坐或推动的运输实体。"
+      },
+      {
+        "id": "chest_boat",
+        "zh": "储物船",
+        "type": "Vehicles",
+        "desc": "玩家可乘坐或推动的运输实体。"
+      },
+      {
+        "id": "chest_minecart",
+        "zh": "储物矿车",
+        "type": "Vehicles",
+        "desc": "玩家可乘坐或推动的运输实体。"
+      },
+      {
+        "id": "command_block_minecart",
+        "zh": "命令方块矿车",
+        "type": "Vehicles",
+        "desc": "玩家可乘坐或推动的运输实体。"
+      },
+      {
+        "id": "furnace_minecart",
+        "zh": "熔炉矿车",
+        "type": "Vehicles",
+        "desc": "玩家可乘坐或推动的运输实体。"
+      },
+      {
+        "id": "hopper_minecart",
+        "zh": "漏斗矿车",
+        "type": "Vehicles",
+        "desc": "玩家可乘坐或推动的运输实体。"
+      },
+      {
+        "id": "minecart",
+        "zh": "矿车",
+        "type": "Vehicles",
+        "desc": "玩家可乘坐或推动的运输实体。"
+      },
+      {
+        "id": "spawner_minecart",
+        "zh": "刷怪笼矿车",
+        "type": "Vehicles",
+        "desc": "玩家可乘坐或推动的运输实体。"
+      },
+      {
+        "id": "tnt_minecart",
+        "zh": "TNT 矿车",
+        "type": "Vehicles",
+        "desc": "玩家可乘坐或推动的运输实体。"
+      }
+    ],
+    "投射物": [
+      {
+        "id": "arrow",
+        "zh": "箭",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "dragon_fireball",
+        "zh": "龙火球",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "egg",
+        "zh": "投掷鸡蛋",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "ender_pearl",
+        "zh": "投掷末影珍珠",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "experience_bottle",
+        "zh": "附魔瓶",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "firework_rocket",
+        "zh": "烟花火箭",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "fireball",
+        "zh": "火球",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "llama_spit",
+        "zh": "羊驼口水",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "potion",
+        "zh": "投掷药水",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "shulker_bullet",
+        "zh": "潜影贝子弹",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "small_fireball",
+        "zh": "小火球",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "snowball",
+        "zh": "雪球",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "spectral_arrow",
+        "zh": "光灵箭",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "trident",
+        "zh": "投掷三叉戟",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "wither_skull",
+        "zh": "凋灵之首",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      },
+      {
+        "id": "fishing_bobber",
+        "zh": "鱼钩浮漂",
+        "type": "Projectiles",
+        "desc": "被发射或抛出的投掷物实体。"
+      }
+    ],
+    "展示与装饰": [
+      {
+        "id": "armor_stand",
+        "zh": "盔甲架",
+        "type": "Immobile",
+        "desc": "展示、装饰与交互用实体。"
+      },
+      {
+        "id": "block_display",
+        "zh": "方块展示实体",
+        "type": "Immobile",
+        "desc": "展示、装饰与交互用实体。"
+      },
+      {
+        "id": "end_crystal",
+        "zh": "末地水晶",
+        "type": "Immobile",
+        "desc": "展示、装饰与交互用实体。"
+      },
+      {
+        "id": "glow_item_frame",
+        "zh": "荧光物品展示框",
+        "type": "Immobile",
+        "desc": "展示、装饰与交互用实体。"
+      },
+      {
+        "id": "interaction",
+        "zh": "交互实体",
+        "type": "Immobile",
+        "desc": "展示、装饰与交互用实体。"
+      },
+      {
+        "id": "item_display",
+        "zh": "物品展示实体",
+        "type": "Immobile",
+        "desc": "展示、装饰与交互用实体。"
+      },
+      {
+        "id": "item_frame",
+        "zh": "物品展示框",
+        "type": "Immobile",
+        "desc": "展示、装饰与交互用实体。"
+      },
+      {
+        "id": "leash_knot",
+        "zh": "拴绳结",
+        "type": "Immobile",
+        "desc": "展示、装饰与交互用实体。"
+      },
+      {
+        "id": "painting",
+        "zh": "画",
+        "type": "Immobile",
+        "desc": "展示、装饰与交互用实体。"
+      },
+      {
+        "id": "text_display",
+        "zh": "文本展示实体",
+        "type": "Immobile",
+        "desc": "展示、装饰与交互用实体。"
+      }
+    ],
+    "其他系统实体": [
+      {
+        "id": "area_effect_cloud",
+        "zh": "区域效果云",
+        "type": "UNKNOWN",
+        "desc": "游戏内部运行实体。"
+      },
+      {
+        "id": "experience_orb",
+        "zh": "经验球",
+        "type": "UNKNOWN",
+        "desc": "游戏内部运行实体。"
+      },
+      {
+        "id": "eye_of_ender",
+        "zh": "末影之眼",
+        "type": "UNKNOWN",
+        "desc": "游戏内部运行实体。"
+      },
+      {
+        "id": "falling_block",
+        "zh": "下落方块",
+        "type": "UNKNOWN",
+        "desc": "游戏内部运行实体。"
+      },
+      {
+        "id": "item",
+        "zh": "掉落物品",
+        "type": "UNKNOWN",
+        "desc": "游戏内部运行实体。"
+      },
+      {
+        "id": "lightning_bolt",
+        "zh": "闪电",
+        "type": "UNKNOWN",
+        "desc": "游戏内部运行实体。"
+      },
+      {
+        "id": "marker",
+        "zh": "标记实体",
+        "type": "UNKNOWN",
+        "desc": "游戏内部运行实体。"
+      },
+      {
+        "id": "tnt",
+        "zh": "已点燃 TNT",
+        "type": "UNKNOWN",
+        "desc": "游戏内部运行实体。"
+      },
+      {
+        "id": "player",
+        "zh": "玩家",
+        "type": "UNKNOWN",
+        "desc": "游戏内部运行实体。"
+      }
+    ]
+  },
+  "itemGroups": [
+    {
+      "group": "工具",
+      "items": [
+        "木/石/铁/金/钻石/下界合金 镐",
+        "同名 斧/锹/锄",
+        "剪刀",
+        "打火石",
+        "钓鱼竿",
+        "望远镜",
+        "刷拭",
+        "拴绳",
+        "命名牌",
+        "空桶/水桶/岩浆桶/奶桶/细雪桶"
+      ],
+      "desc": "采集、操作与移动辅助；不同材料耐久与挖掘速度不同，下界合金最强。"
+    },
+    {
+      "group": "武器",
+      "items": [
+        "木/石/铁/金/钻石/下界合金 剑",
+        "弓",
+        "弩",
+        "三叉戟",
+        "盾牌"
+      ],
+      "desc": "剑近战；弓/弩远程；三叉戟可附魔投掷或召回；盾牌格挡伤害。"
+    },
+    {
+      "group": "盔甲",
+      "items": [
+        "皮革/锁链/铁/金/钻石/下界合金 头盔、胸甲、护腿、靴子",
+        "海龟壳"
+      ],
+      "desc": "四件成套提供护甲值；钻石最常用，下界合金不损坏且带击退抗性；海龟壳给水肺与潮涌核心效果。"
+    },
+    {
+      "group": "食物",
+      "items": [
+        "面包/苹果/金苹果/附魔金苹果",
+        "生熟牛肉、猪肉、鸡肉、羊肉、兔肉",
+        "生熟鳕鱼、鲑鱼、热带鱼",
+        "胡萝卜/土豆/烤土豆/甜菜根",
+        "西瓜片/甜浆果/紫颂果/干海带",
+        "蘑菇煲/兔肉煲/南瓜派/蜂蜜瓶",
+        "腐肉/蜘蛛眼（危险食物）"
+      ],
+      "desc": "恢复饥饿值与饱和度；金苹果提供伤害吸收；附魔金苹果为稀有强力食物。"
+    },
+    {
+      "group": "材料与资源",
+      "items": [
+        "铁锭/金锭/铜锭/下界合金锭/下界合金碎片",
+        "钻石/绿宝石/青金石/红石粉/煤/木炭",
+        "木棍/线/羽毛/皮革/纸/书",
+        "下界石英/紫水晶碎片/黏液球/岩浆膏",
+        "烈焰棒/烈焰粉/恶魂之泪/下界之星",
+        "末影珍珠/末影之眼/粗铁/粗铜/粗金",
+        "黏土球/砖块/小麦/种子/骨头/骨粉/火药",
+        "萤石粉/糖/墨囊/海晶碎片/海晶砂粒/潜影壳",
+        "回响碎片/ Recovery 指南针"
+      ],
+      "desc": "合成、附魔、酿造与交易的基础材料；下界合金碎片需在下界远古残骸冶炼。"
+    },
+    {
+      "group": "酿造材料与药水",
+      "items": [
+        "玻璃瓶/酿造台/炼药锅",
+        "地狱疣/烈焰粉/发酵蛛眼",
+        "闪烁西瓜片/金胡萝卜/海龟壳/幻翼膜",
+        "岩浆膏/兔子脚/糖/蜘蛛眼/河豚",
+        "普通药水/喷溅药水/滞留药水",
+        "龙息/火焰弹"
+      ],
+      "desc": "在酿造台用基础药水+材料调制药水；喷溅可投掷，滞留生成效果云。"
+    },
+    {
+      "group": "附魔与经验",
+      "items": [
+        "附魔台/书架/铁砧/砂轮/附魔书",
+        "青金石（附魔材料）",
+        "经验瓶"
+      ],
+      "desc": "附魔台消耗经验与青金石随机附魔；铁砧合并附魔与修复；砂轮清除附魔返还经验。"
+    },
+    {
+      "group": "功能方块物品",
+      "items": [
+        "工作台/熔炉/烟熏炉/高炉/箱子/木桶/潜影盒",
+        "锻造台/切石机/制图台/砂轮/讲台/堆肥桶",
+        "村民工作站方块（木桶、制箭台、高炉等）"
+      ],
+      "desc": "详见 方块.json 中「功能与存储」分类。"
+    },
+    {
+      "group": "装饰与杂项",
+      "items": [
+        "画/物品展示框/盔甲架",
+        "16 色染料/床/旗帜/蜡烛/花盆",
+        "15 张音乐唱片/烟花火箭/烟花星",
+        "末地水晶/潮涌核心/信标/磁石/重生锚",
+        "悬挂告示牌/旗帜图案/刷怪蛋（创造）"
+      ],
+      "desc": "装饰、照明与特殊功能；刷怪蛋仅创造模式可用。"
+    }
+  ],
+  "structures": {
+    "主世界": [
+      {
+        "id": "村庄 Village",
+        "desc": "平原/沙漠/针叶林/热带草原/雪地生成，含村民与工作站点。"
+      },
+      {
+        "id": "沙漠神殿 Desert Pyramid",
+        "desc": "沙漠地下藏宝箱与TNT陷阱，含钻石战利品。"
+      },
+      {
+        "id": "丛林神庙 Jungle Temple",
+        "desc": "丛林中，含发射器陷阱与宝箱。"
+      },
+      {
+        "id": "雪屋 Igloo",
+        "desc": "雪地小屋，地下室藏僵尸村民与炼药设施。"
+      },
+      {
+        "id": "林地府邸 Woodland Mansion",
+        "desc": "黑森林巨型宅邸，唤魔者/卫道士驻守。"
+      },
+      {
+        "id": "海底神殿 Ocean Monument",
+        "desc": "深海中，守卫者/远古守卫者，湿海绵与黄金。"
+      },
+      {
+        "id": "沉船 Shipwreck",
+        "desc": "海洋海滩附近，含宝藏地图。"
+      },
+      {
+        "id": "海底废墟 Ocean Ruins",
+        "desc": "水下石质遗迹，运用于考古。"
+      },
+      {
+        "id": "废弃矿井 Mineshaft",
+        "desc": "地下木质轨道网络，含洞穴蜘蛛刷怪笼。"
+      },
+      {
+        "id": "要塞 Stronghold",
+        "desc": "地下石砖结构，末地传送门房间所在。"
+      },
+      {
+        "id": "古迹废墟 Trail Ruins",
+        "desc": "沙地/沙砾地下遗迹，刷子考古获得陶片。"
+      },
+      {
+        "id": "远古城市 Ancient City",
+        "desc": "深暗之域大型古城，幽匿群落与隐藏房间。"
+      },
+      {
+        "id": "沼泽小屋 Swamp Hut",
+        "desc": "沼泽中的女巫小屋。"
+      },
+      {
+        "id": "掠夺者前哨站 Pillager Outpost",
+        "desc": "野外掠夺者哨塔，袭击触发点。"
+      },
+      {
+        "id": "废弃传送门 Ruined Portal",
+        "desc": "损坏的下界传送门，含金 loot。"
+      },
+      {
+        "id": "埋藏宝藏 Buried Treasure",
+        "desc": "沉船藏宝图指向的地下宝箱。"
+      },
+      {
+        "id": "化石 Fossil",
+        "desc": "沙漠/沼泽地下的巨大骨块结构。"
+      }
+    ],
+    "下界": [
+      {
+        "id": "下界要塞 Nether Fortress",
+        "desc": "烈焰人/凋灵骷髅刷怪，烈焰棒与疣块来源。"
+      },
+      {
+        "id": "堡垒遗迹 Bastion Remnant",
+        "desc": "猪灵蛮兵驻守，含金块与下界合金残骸战利品。"
+      },
+      {
+        "id": "废弃传送门 Ruined Portal",
+        "desc": "下界也生成破损传送门。"
+      }
+    ],
+    "末地": [
+      {
+        "id": "末地城 End City",
+        "desc": "外岛紫颂城，潜影贝与钻石/装备战利品。"
+      },
+      {
+        "id": "末地船 End Ship",
+        "desc": "漂浮飞船，含鞘翅与龙首。"
+      }
+    ]
+  },
+  "mechanics": [
+    {
+      "name": "游戏模式",
+      "desc": "生存、创造、冒险、旁观四种；生存需采集与建造，创造无限资源飞行，冒险限制破坏，旁观穿墙隐身。"
+    },
+    {
+      "name": "合成系统",
+      "desc": "背包 2×2 简易合成，工作台 3×3 完整配方；含有序与无序配方。"
+    },
+    {
+      "name": "冶炼系统",
+      "desc": "熔炉烧炼矿物/食物；烟熏炉更快烤肉，高炉更快炼矿；燃料为煤、木炭、岩浆桶等。"
+    },
+    {
+      "name": "附魔系统",
+      "desc": "附魔台+书架提升等级，消耗经验与青金石；铁砧修复、改名、合并附魔。"
+    },
+    {
+      "name": "酿造系统",
+      "desc": "酿造台以地狱疣为基础，搭配材料生成各类药水；可转化为喷溅/滞留药水。"
+    },
+    {
+      "name": "村民交易",
+      "desc": "村民按职业用绿宝石交易商品，随交易次数涨价/解锁；可建村民交易所。"
+    },
+    {
+      "name": "生物繁殖",
+      "desc": "动物喂对应食物繁殖，经验与幼年个体；村民需床与食物自行繁殖。"
+    },
+    {
+      "name": "经验与等级",
+      "desc": "击杀、冶炼、繁殖、钓鱼获得经验球，用于附魔与铁砧。"
+    },
+    {
+      "name": "饥饿系统",
+      "desc": "进食恢复饥饿值，饱食后自然回血；过低无法奔跑。"
+    },
+    {
+      "name": "昼夜循环",
+      "desc": "20 分钟一昼夜，夜晚刷怪；床可跳过夜晚并设置重生点。"
+    },
+    {
+      "name": "死亡与重生",
+      "desc": "死亡掉落物品（5 分钟回收），在最近床/重生点复活；可保留物品规则。"
+    },
+    {
+      "name": "难度",
+      "desc": "和平（无怪）、简单、普通、困难；影响怪物伤害与饥饿致死。"
+    },
+    {
+      "name": "进度 Advancement",
+      "desc": "原版成就/进度体系，引导探索与挑战（含末影龙、凋灵等挑战）。"
+    },
+    {
+      "name": "维度比例",
+      "desc": "下界坐标 ×8 对应主世界，用于长途快速旅行。"
+    },
+    {
+      "name": "自定义世界",
+      "desc": "可输入种子、自定义地形生成器、超平坦、世界类型与游戏规则。"
+    }
+  ],
+  "redstone": [
+    {
+      "name": "红石粉 Redstone Dust",
+      "desc": "铺设线路传输红石信号，每格衰减 1 级，最远 15 格。"
+    },
+    {
+      "name": "红石火把",
+      "desc": "常亮电源，可反相作为非门。"
+    },
+    {
+      "name": "红石中继器",
+      "desc": "延长信号、延迟 1–4 刻、锁存信号。"
+    },
+    {
+      "name": "红石比较器",
+      "desc": "比较/减法信号强度，检测容器装满程度。"
+    },
+    {
+      "name": "拉杆/按钮/压力板",
+      "desc": "手动电源；木质/石质/测重/轻质/重质压力板各有用途。"
+    },
+    {
+      "name": "观察者 Observer",
+      "desc": "检测方块更新并发出脉冲，用于 BUD 与活塞阵列。"
+    },
+    {
+      "name": "发射器 Dispenser / 投掷器 Dropper",
+      "desc": "前者发射道具（箭/水桶），后者掉落道具。"
+    },
+    {
+      "name": "漏斗 Hopper",
+      "desc": "吸收与转移容器物品，可被比较器读数。"
+    },
+    {
+      "name": "活塞/粘性活塞",
+      "desc": "推动方块；粘性活塞拉回方块。"
+    },
+    {
+      "name": "黏液块/蜂蜜块",
+      "desc": "粘连与减速，构成可移动结构。"
+    },
+    {
+      "name": "红石灯/音符盒/标靶/阳光探测器",
+      "desc": "受信号点亮/发声/反弹/按日照输出。"
+    },
+    {
+      "name": "绊线/绊线钩",
+      "desc": "玩家经过绊线触发信号。"
+    },
+    {
+      "name": "TNT / 矿车轨道",
+      "desc": "TNT 引爆破坏；普通/激活/探测/动力轨道配合矿车。"
+    },
+    {
+      "name": "幽匿感测体/校准幽匿感测体",
+      "desc": "检测振动并输出红石信号；校准型只响应指定频率。"
+    },
+    {
+      "name": "避雷针",
+      "desc": "引导雷击并输出红石信号。"
+    },
+    {
+      "name": "红石块",
+      "desc": "恒强电源方块。"
+    }
+  ],
+  "forge": {
+    "loader": "Forge 是 Minecraft Java 版的模组加载器（1.20.1 对应 Forge 47.x 系列），它本身不新增任何原版游戏内容，只提供模组加载与修改 API。",
+    "how_it_works": [
+      "安装后游戏目录生成 mods 文件夹，把 .jar 模组放入即加载",
+      "模组可新增方块、物品、生物、维度、机制与玩法",
+      "模组需与 1.20.1 + 对应 Forge 版本匹配",
+      "Forge 与 NeoForge、Fabric 模组不通用"
+    ],
+    "scope_note": "本清单为 1.20.1 原版内容；模组新增的方块/物品/生物不在本清单内，方块明细见配套 方块.json。"
+  }
+}

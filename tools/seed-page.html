@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>seed</title>
+</head>
+<body>
+<script>
+  var mode = new URLSearchParams(location.search).get('mode') || 'hall'
+  var base = {
+    v: 1,
+    t: 7200,
+    seed: 20261129,
+    started: true,
+    ending: null,
+    endless: false,
+    title: '方的世界',
+    res: { fuel: 26, wood: 41, stone: 33, iron: 12, fiber: 9, raw: 14, food: 22 },
+    chamber: 8,
+    chamberCapBase: 10,
+    burnTicks: 0,
+    lampBurnS: 0,
+    hp: 20,
+    cd: {},
+    buildings: { hut: 2, stonehouse: 1, stove: 1, trap: 2, workshop: 1, survey: 1, drying: 1 },
+    people: [
+      { id: 1, job: 'fuel', hungerS: 0, injuryS: 0, sickS: 0 },
+      { id: 2, job: 'stone', hungerS: 0, injuryS: 0, sickS: 0 },
+      { id: 3, job: 'cook', hungerS: 0, injuryS: 0, sickS: 0 },
+      { id: 4, job: 'guard', hungerS: 0, injuryS: 0, sickS: 0 },
+      { id: 5, job: 'idle', hungerS: 0, injuryS: 0, sickS: 0 }
+    ],
+    nextResidentId: 6,
+    flags: {
+      visitor: true, workshop: true, stake: true, survey: true,
+      beast: true, wick: false, drawing: false, knock: false,
+      rainWhispers: false, gate: false
+    },
+    acc: { lamp: 0, job: 0, eat: 0, trap: 0, stove: 0, dark: 0, visitor: 0, ironFrac: 0, settle: 0 },
+    raid: { nextAtS: 300, count: 2 },
+    event: {
+      nextAtS: 240, kindness: 1, rewardGiven: false, omen: 1,
+      rainUntil: 0, rainActive: false, done: {},
+      current: { id: 'merchant', name: '哑商', w: 4, text: '哑商摆开他的货。他比划着，等你选。', options: ['方石10换铁料4', '干粮10换纤维6', '离开'] }
+    },
+    travel: {
+      x: 0, y: 0,
+      bag: { fuel: 0, wood: 0, stone: 0, iron: 0, fiber: 0, raw: 0, food: 0, frag: 0, core: 0 },
+      halfFood: 0, steps: 0, outposts: [], visited: [], autoPath: [],
+      autoTimer: 0, lastDir: null, tripFrags: [], tripCores: 0
+    },
+    wallStock: { cores: 1, iron: 20, stone: 40 },
+    frags: [1, 2, 3],
+    cores: 1,
+    inventory: { spear: 1, ironSpear: 1, cleaver: 0, hideArmor: 1, ironArmor: 0, potion: 2, pack: 1 },
+    stats: { trips: 3, maxDist: 7, raids: 2, combats: 2 },
+    combat: null,
+    log: ['哑商摆开他的货。', '居民把方石码好。', '灯焰很低。', '墙外有脚步。']
+  }
+
+  if (mode === 'travel') {
+    base.travel = {
+      x: 4, y: -3,
+      bag: { fuel: 2, wood: 5, stone: 3, iron: 0, fiber: 1, raw: 2, food: 4, frag: 1, core: 0 },
+      halfFood: 1, steps: 7,
+      outposts: [{ x: 2, y: -1 }],
+      visited: [{ x: 1, y: 0 }, { x: 3, y: -2 }, { x: 4, y: -3 }],
+      autoPath: [], autoTimer: 0, lastDir: 'e', tripFrags: [], tripCores: 0
+    }
+    base.log = ['你在灰原上走了七步。', '中继界桩在身后。', '干粮少了一半。', '前面没有路标。']
+  }
+
+  if (mode === 'combat') {
+    base.travel = { x: 5, y: 0, bag: { fuel: 0, wood: 0, stone: 0, iron: 0, fiber: 0, raw: 0, food: 6, frag: 0, core: 0 }, halfFood: 0, steps: 5, outposts: [], visited: [], autoPath: [], autoTimer: 0, lastDir: 'e', mileage: 0, tripFrags: [], tripCores: 0 }
+    base.combat = { key: 'shade', hp: 6, maxHp: 6, atk: 2, def: 0, reward: null }
+    base.mission = { kind: 'combat', stage: 1, title: '它挡在面前', goal: '击倒蚀影', startedAt: 0, ctx: { key: 'shade' }, params: { level: '3', enemy: 'shade' } }
+    base.log = ['蚀影挡在面前。']
+  }
+
+  if (mode === 'raid') {
+    base.mission = { kind: 'raid', stage: 2, title: '阴影贴着格子线靠近', goal: '守住 3 波', startedAt: 0, ctx: { atk: 4 }, params: { waves: '3', difficulty: 'easy' } }
+    base.log = ['阴影贴着格子线靠近了。', '有人抓起手边的石块。']
+  }
+
+  if (mode === 'expedition') {
+    base.flags.tank = true
+    base.travel = { x: 0, y: 0, bag: { fuel: 0, wood: 0, stone: 0, iron: 0, fiber: 0, raw: 0, food: 8, frag: 0, core: 0 }, halfFood: 0, steps: 0, outposts: [], visited: [], autoPath: [], autoTimer: 0, lastDir: null, mileage: 2, tripFrags: [], tripCores: 0 }
+    base.mission = { kind: 'expedition', stage: 3, title: '履带碾过灰原', goal: '击毁 3 辆靶车', startedAt: 0, ctx: { targets: 3 }, params: { targets: '3' } }
+    base.log = ['履带压过格子线。', '灰原退到后面去了。']
+  }
+
+  if (mode === 'finale') {
+    base.flags.beast = true
+    base.flags.starGate = false
+    base.mission = { kind: 'finale', stage: 4, title: '门后', goal: '走到星门（500 格）', startedAt: 0, ctx: {}, params: { distance: '500' } }
+    base.log = ['你跨过门槛。', '门后没有灰原。']
+  }
+
+  // 调试开关：?noraid=1 把下一次来袭推到很远，便于安静查看界面
+  if (new URLSearchParams(location.search).get('noraid') === '1') base.raid.nextAtS = 9999999
+
+  localStorage.setItem('fang-world-save-v1', JSON.stringify(base))
+  var tab = new URLSearchParams(location.search).get('tab') || 'room'
+  location.replace('/index.html?tab=' + tab)
+</script>
+</body>
+</html>

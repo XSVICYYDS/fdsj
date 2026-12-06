@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方的世界 · 四方征途</title>
+  <link rel="stylesheet" href="shell.css" />
+</head>
+<body>
+<div id="shell">
+  <header>
+    <div class="brand">方的世界<small>四方征途 / CAMPAIGN</small></div>
+    <div id="campaign-status">载入中……</div>
+    <button id="btn-reset" type="button">重置远征</button>
+  </header>
+
+  <section id="roadmap" aria-label="四阶段进度看板"></section>
+
+  <main id="stage-wrap">
+    <div id="frame-host"></div>
+    <div id="test-badge">独立测试模式</div>
+    <div id="objective">
+      <div class="title" id="obj-title">方室</div>
+      <div class="line" id="obj-line">灯还亮着。</div>
+      <div class="sub" id="obj-sub"></div>
+      <div class="meter"><i id="obj-meter"></i></div>
+    </div>
+
+    <div id="story" class="overlay hidden">
+      <div class="inner">
+        <h1 id="story-title"></h1>
+        <div id="story-lines"></div>
+        <p class="muted" id="story-note"></p>
+        <button id="story-go" type="button">继续</button>
+        <button id="story-stay" class="ghost" type="button">留在这一阶段</button>
+      </div>
+    </div>
+
+    <div id="intro" class="overlay">
+      <div class="inner">
+        <h1>方的世界</h1>
+        <p>灯在方室里烧着。灰原没有边。</p>
+        <p>第一次挥拳，是为了从灰里取回铁。<br />铁变成塔，塔变成履带，履带指向星门。</p>
+        <p class="muted">四个阶段，一条路。每一阶段的解锁条件都在上方看板中公开显示。</p>
+        <button id="intro-go" type="button">点亮灯</button>
+      </div>
+    </div>
+
+    <div id="end-overlay" class="overlay hidden">
+      <div class="inner">
+        <h1 id="end-title"></h1>
+        <div class="ending-lines" id="end-lines"></div>
+        <button id="end-close" type="button">回到灰原</button>
+      </div>
+    </div>
+  </main>
+
+  <footer id="ending-bar">
+    <span id="ending-ready">星门校准完成。选择结局：</span>
+    <button data-ending="A" type="button">A · 门外的世界</button>
+    <button data-ending="B" type="button">B · 灯还亮着</button>
+    <button data-ending="C" type="button">C · 保存完成</button>
+  </footer>
+</div>
+<script src="shell.js"></script>
+</body>
+</html>

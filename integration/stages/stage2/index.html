@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>塔防大战 · 2D 网页版</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="hud-group">
+      <span class="stat"><label>金币</label><b id="hud-gold">0</b></span>
+      <span class="stat"><label id="hud-lives-label">生命</label><b id="hud-lives">0</b></span>
+      <span class="stat"><label id="hud-wave-label">波次</label><b id="hud-wave">0</b></span>
+      <span class="stat"><label>分数</label><b id="hud-score">0</b></span>
+    </div>
+    <div class="hud-group">
+      <button id="btn-speed" class="hud-btn disabled">×1</button>
+      <button id="btn-pause" class="hud-btn disabled">暂停</button>
+      <button id="btn-mute" class="hud-btn">音效 开</button>
+      <button id="btn-fullscreen" class="hud-btn" title="全屏（F）">全屏</button>
+      <button id="btn-menu" class="hud-btn">菜单</button>
+    </div>
+  </header>
+
+  <main id="stage">
+    <canvas id="game" width="1200" height="720"></canvas>
+
+    <aside id="tower-panel" class="panel hidden"></aside>
+    <aside id="deploy-panel" class="panel hidden"></aside>
+    <div id="popup" class="hidden"></div>
+    <div id="minimap" class="panel hidden">
+      <div class="mini-head">
+        <span class="mini-title">小地图</span>
+        <button id="btn-zoom-out" class="mini-btn" title="缩小（-）">−</button>
+        <span id="zoom-label">1.0×</span>
+        <button id="btn-zoom-in" class="mini-btn" title="放大（+）">＋</button>
+        <button id="btn-zoom-fit" class="mini-btn wide" title="适配全图（0）">适配</button>
+      </div>
+      <canvas id="minimap-canvas" width="240" height="144"></canvas>
+    </div>
+    <button id="btn-nextwave" class="wave-btn hidden">开始下一波（空格）</button>
+    <div id="toasts"></div>
+  </main>
+
+  <footer id="bomb-panel" class="panel hidden"></footer>
+
+  <div id="menu" class="overlay">
+    <div class="menu-card">
+      <h1>塔防大战</h1>
+      <p class="sub">建造武器与炸弹，阻止敌军攻入你的基地</p>
+      <div id="mode-list" class="mode-list"></div>
+      <div class="diff-row">
+        <span class="diff-label">难度</span>
+        <div id="diff-list" class="diff-list"></div>
+      </div>
+      <button id="btn-start" class="primary">开始游戏</button>
+      <p class="hint">
+        操作：左键建造／投放炸弹，点击已建炮塔可升级或售出，数字键 1-6 选武器，Q/W/E 选炸弹，空格开始下一波；
+        滚轮缩放，中键/右键拖拽平移视野，F 切换全屏
+      </p>
+    </div>
+  </div>
+
+  <div id="result" class="overlay hidden">
+    <div class="menu-card small">
+      <h1 id="result-title">守卫成功</h1>
+      <p id="result-sub" class="sub"></p>
+      <div id="result-stats" class="result-stats"></div>
+      <div class="btn-row">
+        <button id="btn-retry" class="primary">重新开始</button>
+        <button id="btn-back">返回菜单</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/utils.js"></script>
+<script src="js/config.js"></script>
+<script src="js/maps.js"></script>
+<script src="js/pathfinding.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/modes.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+<script src="adapter.js"></script>
+<script src="../../host/host.js"></script>
+</body>
+</html>

@@ -1,0 +1,486 @@
+/* ===== 全局样式：深色竞技场风格 ===== */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #070a0f;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  color: #e9eef5;
+  user-select: none;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 20%, #131b26 0%, #070a0f 70%);
+}
+
+#game {
+  display: block;
+  background: #0b0f14;
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.8);
+}
+
+/* ===== 覆盖层容器 ===== */
+.overlay-root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.overlay-root > * { pointer-events: auto; }
+
+/* ===== 菜单 ===== */
+.menu {
+  width: min(880px, 92vw);
+  max-height: 92vh;
+  overflow: auto;
+  padding: 34px 40px 26px;
+  background: linear-gradient(160deg, rgba(22, 30, 42, 0.97), rgba(10, 14, 20, 0.97));
+  border: 1px solid rgba(120, 190, 255, 0.18);
+  border-radius: 18px;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  animation: menuIn 0.28s ease-out;
+}
+
+@keyframes menuIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.menu-title {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  background: linear-gradient(90deg, #ff6b6b, #ffd166 45%, #4bd6c4 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.menu-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  letter-spacing: 4px;
+  color: #6f8199;
+  text-transform: uppercase;
+}
+
+.menu-divider {
+  height: 1px;
+  margin: 20px 0 18px;
+  background: linear-gradient(90deg, rgba(120, 190, 255, 0.35), rgba(120, 190, 255, 0));
+}
+
+.menu-desc {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #9fb0c4;
+  margin-bottom: 18px;
+}
+
+.menu-list {
+  display: grid;
+  gap: 10px;
+}
+
+.menu-btn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border: 1px solid rgba(120, 190, 255, 0.14);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+  color: #dbe6f3;
+  font-family: inherit;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.menu-btn:hover {
+  background: rgba(90, 170, 255, 0.14);
+  border-color: rgba(120, 190, 255, 0.4);
+  transform: translateX(3px);
+}
+
+.menu-btn.active {
+  background: linear-gradient(90deg, rgba(90, 170, 255, 0.28), rgba(90, 170, 255, 0.06));
+  border-color: rgba(130, 210, 255, 0.8);
+  box-shadow: 0 0 0 1px rgba(130, 210, 255, 0.35), 0 6px 24px rgba(40, 120, 220, 0.28);
+}
+
+.menu-btn[disabled] {
+  opacity: 0.36;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.menu-btn .badge {
+  min-width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  background: rgba(120, 190, 255, 0.14);
+  color: #9ed1ff;
+}
+
+.menu-btn .txt { flex: 1; }
+.menu-btn .sub { display: block; font-size: 12px; color: #7d8fa6; margin-top: 3px; }
+.menu-btn .tag {
+  font-size: 12px;
+  color: #ffd166;
+  border: 1px solid rgba(255, 209, 102, 0.3);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.menu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.menu-hint {
+  margin-top: 20px;
+  font-size: 12px;
+  color: #6d7f95;
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.keycap {
+  display: inline-block;
+  padding: 1px 7px;
+  margin: 0 1px;
+  border-radius: 5px;
+  border: 1px solid rgba(150, 190, 230, 0.28);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cfe0f2;
+  font-size: 12px;
+}
+
+/* ===== 对话框（暂停 / 结算） ===== */
+.dialog-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 8, 12, 0.72);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.dialog {
+  width: min(540px, 88vw);
+  padding: 30px 34px;
+  border-radius: 16px;
+  background: linear-gradient(165deg, #1a2432, #0d131b);
+  border: 1px solid rgba(120, 190, 255, 0.22);
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.75);
+  text-align: center;
+}
+
+.dialog h2 {
+  font-size: 26px;
+  margin-bottom: 8px;
+  letter-spacing: 1px;
+}
+
+.dialog p {
+  color: #9fb0c4;
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 8px;
+  white-space: pre-line;
+}
+
+.dialog .stats {
+  display: flex;
+  justify-content: center;
+  gap: 26px;
+  margin: 18px 0 22px;
+}
+
+.dialog .stat { min-width: 90px; }
+.dialog .stat .v { font-size: 26px; font-weight: 800; color: #ffd166; }
+.dialog .stat .k { font-size: 12px; color: #7d8fa6; margin-top: 2px; }
+
+.dialog-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.btn {
+  padding: 11px 26px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 190, 255, 0.3);
+  background: rgba(90, 170, 255, 0.16);
+  color: #dff0ff;
+  font-family: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn:hover { background: rgba(90, 170, 255, 0.3); }
+
+.btn.active { box-shadow: 0 0 0 2px rgba(130, 210, 255, 0.55); }
+
+.btn.ghost { background: rgba(255, 255, 255, 0.05); color: #a9bbcf; }
+
+/* ===== 提示条 ===== */
+#toast-layer {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.toast {
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: rgba(16, 24, 34, 0.92);
+  border: 1px solid rgba(120, 190, 255, 0.3);
+  color: #d7e7f7;
+  font-size: 14px;
+  animation: toastIn 0.25s ease-out;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ===== 设置面板 ===== */
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(120, 190, 255, 0.12);
+  font-size: 14px;
+}
+.setting-row > span:first-child { color: #cfe0f2; min-width: 90px; }
+
+.slider-wrap { display: flex; align-items: center; gap: 10px; }
+.slider-wrap input[type=range] {
+  width: 160px; accent-color: #5aaaff;
+}
+.slider-val { color: #9fb6cf; font-size: 13px; min-width: 38px; text-align: right; }
+
+.toggle {
+  padding: 5px 16px; border-radius: 999px; border: 1px solid rgba(120,190,255,0.3);
+  background: rgba(255,255,255,0.06); color: #a9bbcf; cursor: pointer; font-size: 13px;
+}
+.toggle.on { background: rgba(90,200,120,0.25); color: #9be3b0; border-color: rgba(90,200,120,0.5); }
+
+.choice-group { display: flex; gap: 6px; }
+.choice {
+  padding: 5px 14px; border-radius: 8px; border: 1px solid rgba(120,190,255,0.3);
+  background: rgba(255,255,255,0.05); color: #a9bbcf; cursor: pointer; font-size: 13px;
+}
+.choice.active { background: rgba(90,170,255,0.3); color: #fff; }
+
+.skin-picker { display: flex; gap: 8px; }
+.skin-btn {
+  padding: 6px 16px; border-radius: 8px; border: 1px solid rgba(120,190,255,0.3);
+  background: rgba(255,255,255,0.05); color: #cfe0f2; cursor: pointer; font-size: 13px;
+}
+.skin-btn.active { background: rgba(255,209,102,0.25); border-color: rgba(255,209,102,0.6); color: #ffe9b0; }
+
+.setting-section-title {
+  margin: 18px 0 10px; font-size: 14px; color: #9fb6cf;
+  border-bottom: 1px solid rgba(120,190,255,0.2); padding-bottom: 6px;
+}
+.setting-sub-title { font-size: 13px; color: #7fa0c4; margin-bottom: 8px; }
+
+.keybind-group { margin-bottom: 14px; }
+.keybind-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+}
+.keybind-item { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #8fa6c0; }
+.keycap-btn {
+  padding: 6px 8px; border-radius: 6px; border: 1px solid rgba(120,190,255,0.3);
+  background: rgba(255,255,255,0.06); color: #d7e7f7; font-size: 12px; cursor: pointer;
+  font-family: inherit;
+}
+.keycap-btn:hover { background: rgba(90,170,255,0.2); }
+
+/* ===== 移动端：触控虚拟按键 ===== */
+.touch-controls {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.touch-controls .tc {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  border: none;
+  outline: none;
+  font-family: inherit;
+  font-weight: 700;
+  color: #eaf2ff;
+  background: rgba(20, 30, 46, 0.55);
+  border: 1.5px solid rgba(120, 190, 255, 0.45);
+  border-radius: 50%;
+  backdrop-filter: blur(2px);
+  transition: background 0.08s ease, transform 0.08s ease;
+}
+.touch-controls .tc.active {
+  background: rgba(90, 170, 255, 0.55);
+  transform: scale(0.94);
+}
+
+.touch-dpad {
+  position: absolute;
+  left: 22px;
+  bottom: 28px;
+  width: 168px;
+  height: 168px;
+}
+.touch-dpad .tc {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tc-up    { left: 57px; top: 0; }
+.tc-down  { left: 57px; bottom: 0; }
+.tc-left  { left: 0; top: 57px; }
+.tc-right { right: 0; top: 57px; }
+
+.touch-actions {
+  position: absolute;
+  right: 22px;
+  bottom: 28px;
+  width: 180px;
+  height: 180px;
+}
+.touch-actions .tc {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tc-action    { right: 0;    bottom: 0;    width: 84px; height: 84px; font-size: 26px; background: rgba(225, 75, 75, 0.5); border-color: rgba(255, 150, 150, 0.6); }
+.tc-action.active { background: rgba(255, 90, 90, 0.75); }
+.tc-switch    { right: 92px; bottom: 10px;  width: 58px; height: 58px; font-size: 18px; }
+.tc-interact  { right: 10px; bottom: 92px;  width: 58px; height: 58px; font-size: 18px; background: rgba(75, 143, 225, 0.5); border-color: rgba(150, 190, 255, 0.6); }
+.tc-interact.active { background: rgba(90, 160, 255, 0.75); }
+.tc-dash      { right: 100px; bottom: 92px; width: 58px; height: 58px; font-size: 18px; background: rgba(255, 209, 102, 0.45); border-color: rgba(255, 220, 140, 0.6); }
+.tc-dash.active { background: rgba(255, 209, 102, 0.75); }
+
+/* 射箭瞄准区：覆盖全屏，触摸即瞄准 / 蓄力 */
+.touch-aim {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+  display: none;
+}
+
+/* ===== 浮动全屏按钮 ===== */
+#fs-btn {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(12px + env(safe-area-inset-right));
+  z-index: 60;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid rgba(120, 190, 255, 0.4);
+  background: rgba(12, 18, 26, 0.7);
+  color: #eaf2ff;
+  font-size: 18px;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s ease;
+}
+#fs-btn:hover { background: rgba(90, 170, 255, 0.35); }
+
+/* ===== 横屏提示（触屏竖屏时） ===== */
+.rotate-hint {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #070a0f;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  color: #cfe0f2;
+  font-size: 18px;
+}
+.rotate-hint .rotate-icon { font-size: 56px; animation: spin 1.6s ease-in-out infinite; }
+@keyframes spin {
+  0%, 40% { transform: rotate(0deg); }
+  60%, 100% { transform: rotate(90deg); }
+}
+
+/* ===== iOS 视觉全屏（无真正 Fullscreen API 时的回退） ===== */
+html.sk-visual-fs,
+html.sk-visual-fs body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+html.sk-visual-fs #app {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+}
+
+/* ===== 小屏菜单适配 ===== */
+@media (max-width: 640px) {
+  .menu { padding: 20px 18px; width: 94vw; max-height: 94vh; }
+  .menu-title { font-size: 26px; }
+  .menu-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .menu-btn { padding: 11px 12px; font-size: 14px; }
+  .dialog { width: 92vw; padding: 22px 20px; }
+  .keybind-grid { grid-template-columns: repeat(2, 1fr); }
+  .slider-wrap input[type=range] { width: 110px; }
+}
