@@ -22,9 +22,9 @@ describe('日历基准：24 分钟/天 × 360 天 = 144 小时', () => {
     expect(CALENDAR.hoursTotal2x).toBe(72)
   })
 
-  it('第 1 秒是第 1 天 00:00，第 1440 秒进入第 2 天', () => {
+  it('第 1 秒是第 1 天 06:00（天亮），第 1440 秒进入第 2 天', () => {
     expect(dayOf(0)).toBe(1)
-    expect(clockOf(0)).toBe('00:00')
+    expect(clockOf(0)).toBe('06:00')
     expect(dayOf(1439)).toBe(1)
     expect(dayOf(1440)).toBe(2)
     expect(secondOfDay(1440)).toBe(0)
@@ -37,14 +37,14 @@ describe('日历基准：24 分钟/天 × 360 天 = 144 小时', () => {
   })
 
   it('时段按 360 秒（6 游戏小时）四等分轮转', () => {
-    expect(watchOf(0)).toBe('深夜')
-    expect(watchOf(360)).toBe('清晨')
-    expect(watchOf(720)).toBe('正午')
-    expect(watchOf(1080)).toBe('黄昏')
+    expect(watchOf(0)).toBe('清晨')
+    expect(watchOf(360)).toBe('正午')
+    expect(watchOf(720)).toBe('黄昏')
+    expect(watchOf(1080)).toBe('深夜')
   })
 
-  it('时钟与全程进度：每游戏秒 = 游戏内 1 分钟', () => {
-    expect(clockOf(7 * 60 + 32)).toBe('07:32')
+  it('时钟与全程进度：06:00 起算，每游戏秒 = 游戏内 1 分钟', () => {
+    expect(clockOf(7 * 60 + 32)).toBe('13:32')
     expect(progressPct(0)).toBe(0)
     expect(progressPct(CALENDAR.totalSeconds / 2)).toBe(50)
     expect(progressPct(CALENDAR.totalSeconds)).toBe(100)
@@ -59,8 +59,8 @@ describe('日历基准：24 分钟/天 × 360 天 = 144 小时', () => {
     const info = dayInfo(1440, 2)
     expect(info.day).toBe(2)
     expect(info.totalDays).toBe(360)
-    expect(info.clock).toBe('00:00')
-    expect(info.watch).toBe('深夜')
+    expect(info.clock).toBe('06:00')
+    expect(info.watch).toBe('清晨')
     expect(info.pct).toBe(0)
     expect(info.daylight).toBe(true)
   })

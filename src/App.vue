@@ -479,6 +479,15 @@ watch(() => cal.value.watch, (w) => {
   document.body.classList.add(WATCH_CLASS[w] || 'watch-noon')
 }, { immediate: true })
 
+// ---- 昼夜反转：一天 24 分钟，前 12 分钟白底黑字，后 12 分钟黑底白字 ----
+// 只切 body.night，配色全部由 CSS 变量接管；同时同步移动端地址栏颜色
+watch(() => cal.value.daylight, (day) => {
+  if (typeof document === 'undefined') return
+  document.body.classList.toggle('night', !day)
+  const meta = document.querySelector('meta[name="theme-color"]')
+  if (meta) meta.setAttribute('content', day ? '#ffffff' : '#0d0d0d')
+}, { immediate: true })
+
 // 事件弹窗期间：给 body 加标记，CSS 虚化并锁定背景；关闭/哑商时恢复
 watch(modalEvent, (ev) => {
   if (typeof document === 'undefined') return
@@ -540,10 +549,42 @@ function playIntro() {
 }
 /** 收起 A01：露出原有的 .opening 文本与「添柴」按钮 */
 function finishIntro() {
+  const wasOn = intro.on
   if (introTimer) { clearTimeout(introTimer); introTimer = null }
   intro.on = false
+  // A19 字标：引子收场后停 1.5 秒再出，点击跳过引子也照常接上
+  if (wasOn) scheduleTitleFx()
 }
 if (!bootSave && !s.started) playIntro()
+
+// ---- A19 主标题字标：竖排「方 的 世 界」，「的」用真实 1px 方框框住，下方一道 1px 横线 ----
+// 只出现在 A01 引子结束 1.5 秒后，或老档进入时一次；纯 #111/#fff
+const titleFx = reactive({ on: false, seq: 0 })
+let titleFxTimer = null
+let titleDelayTimer = null
+let titleScheduled = false
+/** 收字标：点击任意处直接跳过 */
+function hideTitleFx() {
+  if (titleFxTimer) { clearTimeout(titleFxTimer); titleFxTimer = null }
+  titleFx.on = false
+}
+/** 播放 1.5 秒字标；换 seq 重挂元素，连续触发不残留 */
+function playTitleFx() {
+  if (reducedMotion()) return
+  titleFx.seq += 1
+  titleFx.on = true
+  if (titleFxTimer) clearTimeout(titleFxTimer)
+  titleFxTimer = setTimeout(hideTitleFx, 1500)
+}
+/** 延迟 1.5 秒再出字标；同一次进入只排一次，避免 A01 与老档路径叠加 */
+function scheduleTitleFx() {
+  if (titleScheduled || reducedMotion()) return
+  titleScheduled = true
+  if (titleDelayTimer) clearTimeout(titleDelayTimer)
+  titleDelayTimer = setTimeout(() => { titleDelayTimer = null; playTitleFx() }, 1500)
+}
+// 老档进入时播放一次；新档只走 A01 结束后的调度。恢复小游戏时先不盖字标，避免挡住战场
+if (bootSave && s.started && !s.ending && !s.mission && !s.combat) scheduleTitleFx()
 
 // ---- A06 结局过场：A 门缝白光 / B 格子退回灯点 / C 纸页合拢留歪圆 ----
 const ENDING_FX_MS = { A: 10000, B: 6000, C: 8000 }
@@ -784,6 +825,31 @@ watch(() => s.flags.pixelColor, (v, prev) => {
   colorFxTimer = setTimeout(() => { colorFx.on = false; colorFxTimer = null }, 2000)
 })
 
+// ---- A21 履带车远征入场：两条短横线履带印从左压到右盖住地图区，再进 stage3 ----
+// 遮罩先铺在地图区域上，1.2 秒后才派发远征，避免 stage3 菜单一闪而过的脏画面
+const mapWrapRef = ref(null)
+const tankFx = reactive({ on: false, seq: 0, rect: null })
+let tankFxTimer = null
+/** 收起履带印并派发远征；点击遮罩等同跳过 */
+function enterTankStage() {
+  if (tankFxTimer) { clearTimeout(tankFxTimer); tankFxTimer = null }
+  if (!tankFx.on) return
+  tankFx.on = false
+  act('tank')
+}
+/** 点「驾履带车远行」：先把地图区矩形快照成遮罩位置，1.2 秒后进远征小游戏 */
+function startTankRun() {
+  if (tankFx.on || s.mission || s.combat) return
+  if (reducedMotion()) { act('tank'); return }
+  const el = mapWrapRef.value
+  const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null
+  tankFx.rect = r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null
+  tankFx.seq += 1
+  tankFx.on = true
+  if (tankFxTimer) clearTimeout(tankFxTimer)
+  tankFxTimer = setTimeout(enterTankStage, 1200)
+}
+
 // ---- A03 结算回写条：2px 黑条先画，再逐字打出结算句，末尾印方块 ----
 const outcome = ref('')
 const outcomeTyped = ref('')
@@ -835,6 +901,13 @@ function resetOverlays() {
   if (colorFxTimer) { clearTimeout(colorFxTimer); colorFxTimer = null }
   colorFx.on = false
   colorFxPlayed = false
+  if (titleFxTimer) { clearTimeout(titleFxTimer); titleFxTimer = null }
+  titleFx.on = false
+  if (titleDelayTimer) { clearTimeout(titleDelayTimer); titleDelayTimer = null }
+  titleScheduled = false
+  if (tankFxTimer) { clearTimeout(tankFxTimer); tankFxTimer = null }
+  tankFx.on = false
+  tankFx.rect = null
 }
 function onMissionFinish(payload) {
   const p = payload || {}
@@ -911,6 +984,26 @@ function onMissionFinish(payload) {
           :style="{ animationDelay: (3.1 + i * 0.95) + 's' }">{{ line }}</p>
       </div>
       <span class="cut-skip">点击跳过</span>
+    </div>
+
+    <!-- A19 主标题字标：竖排「方 的 世 界」，的 用 1px 方框框住，下方一道 1px 横线 -->
+    <div v-if="titleFx.on" :key="'title-' + titleFx.seq" class="title-cut" @click="hideTitleFx" title="点击跳过">
+      <p class="title-mark" aria-label="方的世界">
+        <span class="title-char tc1">方</span>
+        <span class="title-char title-box tc2">的</span>
+        <span class="title-char tc3">世</span>
+        <span class="title-char tc4">界</span>
+      </p>
+      <span class="title-rule" aria-hidden="true"></span>
+      <span class="cut-skip title-skip">点击跳过</span>
+    </div>
+
+    <!-- A21 履带车远征入场：两条短横线履带印从左压到右盖住地图区，再进 stage3 -->
+    <div v-if="tankFx.on" :key="'tank-' + tankFx.seq" class="tank-cut" @click="enterTankStage" title="点击跳过"
+      :style="tankFx.rect ? { left: tankFx.rect.left + 'px', top: tankFx.rect.top + 'px', width: tankFx.rect.width + 'px', height: tankFx.rect.height + 'px' } : {}">
+      <span class="tank-track tt1" aria-hidden="true"><i class="tank-print"></i></span>
+      <span class="tank-track tt2" aria-hidden="true"><i class="tank-print"></i></span>
+      <span class="cut-skip tank-skip">点击跳过</span>
     </div>
 
     <!-- A06 结局过场：A 门缝白光淹没画面 / B 格子退回灯点 / C 纸页合拢只剩歪圆 -->
@@ -1200,7 +1293,7 @@ function onMissionFinish(payload) {
               <div class="travel-main" v-if="travelOpen || inField">
                 <div class="box map-box">
                   <!-- A14 行走踩格：@ 是绝对定位覆盖层，按格位移；命中 POI 该格闪 1px 方框 -->
-                  <div class="map-wrap">
+                  <div class="map-wrap" ref="mapWrapRef">
                     <pre class="map">{{ mapText }}</pre>
                     <span class="map-cursor" :style="mapCursorStyle" aria-hidden="true">@</span>
                     <span v-if="poiFlash.on" :key="'map-flash-' + poiFlash.seq" class="map-flash"
@@ -1223,7 +1316,7 @@ function onMissionFinish(payload) {
                   </div>
                   <p class="small">方向键同样可以走一步。</p>
                   <div class="travel-actions" v-if="s.flags.tank">
-                    <button class="adr-btn primary" @click="act('tank')">驾履带车远行</button>
+                    <button class="adr-btn primary" @click="startTankRun">驾履带车远行</button>
                     <span class="small" v-if="s.travel.mileage > 0">里程 {{ s.travel.mileage }} 方</span>
                   </div>
                   <p class="small" v-if="lampState(s) === 'out'">灯熄了。你走不出去。</p>

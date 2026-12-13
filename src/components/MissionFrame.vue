@@ -20,6 +20,12 @@ const pct = computed(() => {
   return Math.max(0, Math.min(100, Math.round((p.value / p.max) * 100)))
 })
 
+// 小游戏本身要求横屏；竖屏时在外层明确提示，避免误以为游戏出错
+const portraitPhone = ref(false)
+function checkOrientation() {
+  portraitPhone.value = window.innerWidth < 640 && window.innerHeight > window.innerWidth
+}
+
 function onMessage(e) {
   const d = e.data
   if (!d || d.source !== 'fdsj-stage' || d.stage !== props.mission.stage) return
@@ -49,6 +55,9 @@ function forfeit() {
 
 onMounted(() => {
   window.addEventListener('message', onMessage)
+  window.addEventListener('resize', checkOrientation)
+  window.addEventListener('orientationchange', checkOrientation)
+  checkOrientation()
   readyTimer = setTimeout(() => {
     if (!ready.value) failed.value = true
   }, 15000)
@@ -56,6 +65,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('message', onMessage)
+  window.removeEventListener('resize', checkOrientation)
+  window.removeEventListener('orientationchange', checkOrientation)
   if (readyTimer) clearTimeout(readyTimer)
 })
 
@@ -75,6 +86,8 @@ watch(() => props.mission, () => {
         <span class="mission-meter" v-if="progressText">{{ progressText.text }}</span>
         <button class="mission-exit" @click="forfeit">{{ mission.kind === 'expedition' ? '收兵' : '放弃' }}</button>
       </header>
+
+      <div class="rotate-hint" v-if="portraitPhone">请横屏游玩 · 旋转手机后自动继续</div>
 
       <div class="mission-stage">
         <iframe :src="url" title="mission" allow="fullscreen; pointer-lock"></iframe>

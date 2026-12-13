@@ -18,8 +18,8 @@ INKY = {'#111', '#000', '#1a1a1a'}
 SOFT = {'#ddd', '#ccc', '#e5e5e5'}
 HOVER = {'#eee', '#f2f2f2', '#f5f5f5'}
 MUTED = {'#666', '#555', '#444'}
-MUTED2 = {'#888', '#777'}
-FAINT = {'#999', '#aaa', '#bbb'}
+MUTED2 = {'#888', '#777', '#999'}   # #999 用于进度条填充，夜间仍需可见，归入 muted-2
+FAINT = {'#aaa', '#bbb'}
 
 
 def prop_of(line, pos):

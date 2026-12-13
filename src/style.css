@@ -56,7 +56,7 @@ p { margin: 5px 0; }
   text-decoration: none;
   font-size: 13px;
 }
-.adr-link:hover { background: var(--line); color: #fff; }
+.adr-link:hover { background: var(--line); color: var(--paper); }
 
 /* 开场与结局：留白、黑字、一个按钮 */
 .opening,
@@ -101,7 +101,7 @@ p { margin: 5px 0; }
 }
 .journal {
   margin-top: 26px;
-  border-top: 1px solid var(--day-line, #ddd);
+  border-top: 1px solid var(--day-line, var(--soft-line));
   padding-top: 8px;
   color: var(--muted);
   font-size: 12px;
@@ -228,7 +228,7 @@ p { margin: 5px 0; }
   bottom: 0;
   height: 2px;
   width: var(--cd-pct, 0%);
-  background: #999;
+  background: var(--muted-2);
 }
 
 /* 居民岗位表 */
@@ -552,12 +552,12 @@ p { margin: 5px 0; }
   padding: 0 6px;
   font: inherit;
 }
-.adr-status .auto-btn.on { background: var(--line); color: #fff; }
+.adr-status .auto-btn.on { background: var(--line); color: var(--paper); }
 .auto-hint { margin-top: 5px; font-size: 11px; color: var(--muted-2); }
 .auto-flash {
   margin-top: 4px;
   font-size: 12px;
-  border-left: 2px solid #111;
+  border-left: 2px solid var(--line);
   padding-left: 8px;
 }
 
@@ -629,7 +629,7 @@ body.colorful .outcome-line::before { background: #b4471f; }
   color: var(--ink, #111);
   border: 1px solid var(--line, #111);
 }
-.corner-dock .auto-btn.on { background: var(--line); color: #fff; }
+.corner-dock .auto-btn.on { background: var(--line); color: var(--paper); }
 body.colorful .corner-dock .auto-btn.on { background: var(--line); color: var(--paper); }
 .corner-dock .settings-btn { min-width: 56px; }
 
@@ -683,7 +683,7 @@ body.colorful .corner-dock .auto-btn.on { background: var(--line); color: var(--
   background: var(--paper, #fff);
   color: var(--ink, #111);
 }
-.opt-btn.on { background: var(--line); color: #fff; }
+.opt-btn.on { background: var(--line); color: var(--paper); }
 body.colorful .opt-btn.on { background: var(--line); color: var(--paper); }
 .opt-btn.primary { border-width: 2px; }
 .opt-btn.danger { color: #a33; border-color: #a33; }
@@ -1714,6 +1714,104 @@ body.colorful { --day-paper: var(--paper); --day-line: var(--soft-line); }
   100% { opacity: 0; transform: scale(1.15); }
 }
 
+/* ---- A19 主标题字标：竖排四字，「的」用真实 1px 方框，下方一道 1px 横线 ---- */
+.title-cut {
+  position: fixed;
+  inset: 0;
+  z-index: 83;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  cursor: pointer;
+  animation: titleCutOut .2s ease 1.3s forwards;
+}
+@keyframes titleCutOut {
+  to { opacity: 0; }
+}
+.title-mark {
+  margin: 0;
+  padding: 6px 4px;
+  writing-mode: vertical-rl;
+  font-size: 34px;
+  line-height: 1;
+  letter-spacing: .18em;
+  color: #111;
+}
+/* 竖排里 inline-block 沿竖轴排列，逐字做位移淡入 */
+.title-char {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(7px);
+  animation: titleCharIn .4s ease forwards;
+}
+.title-char.tc1 { animation-delay: 0s; }
+.title-char.tc2 { animation-delay: .12s; }
+.title-char.tc3 { animation-delay: .24s; }
+.title-char.tc4 { animation-delay: .36s; }
+@keyframes titleCharIn {
+  from { opacity: 0; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+/* 「的」：真实 1px 方框，四边都画 */
+.title-box {
+  margin: 3px 0;
+  padding: 4px 5px;
+  border: 1px solid #111;
+}
+.title-rule {
+  display: block;
+  width: 96px;
+  height: 1px;
+  margin-top: 18px;
+  background: #111;
+  transform: scaleX(0);
+  transform-origin: 50% 50%;
+  animation: titleRuleIn .45s ease .66s forwards;
+}
+@keyframes titleRuleIn {
+  to { transform: scaleX(1); }
+}
+.title-skip { color: #999; }
+
+/* ---- A21 履带车远征入场：两条短横线履带印压过地图区，再切 stage3 ---- */
+.tank-cut {
+  position: fixed;
+  z-index: 79;
+  overflow: hidden;
+  background: #fff;
+  cursor: pointer;
+  animation: tankCutOut .2s linear 1s forwards;
+}
+@keyframes tankCutOut {
+  to { opacity: 0; }
+}
+/* 每块履带 2px 高，短横线用重复渐变拼出，整条向右推移 */
+.tank-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  overflow: hidden;
+}
+.tank-track.tt1 { top: 30%; }
+.tank-track.tt2 { top: 66%; }
+.tank-print {
+  display: block;
+  width: 200%;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, #111 0 14px, transparent 14px 30px);
+  transform: translateX(-50%);
+  animation: tankSweep .55s cubic-bezier(.3, 0, .3, 1) forwards;
+}
+.tank-track.tt2 .tank-print { animation-delay: .12s; }
+@keyframes tankSweep {
+  from { transform: translateX(-50%); }
+  to { transform: translateX(0); }
+}
+.tank-skip { bottom: 6px; font-size: 11px; }
+
 /* ---- 降级：prefers-reduced-motion 时直接到终态 ---- */
 @media (prefers-reduced-motion: reduce) {
   body,
@@ -1735,6 +1833,8 @@ body.colorful { --day-paper: var(--paper); --day-line: var(--soft-line); }
   .merchant-cut,
   .crop-cut,
   .color-cut,
+  .title-cut,
+  .tank-cut,
   .combat-ghost { display: none !important; }
   .lamp-vignette { animation: none !important; }
   .map-cursor { transition: none !important; }
@@ -1812,3 +1912,177 @@ body.event-open .adr-status {
 .event-card-text { font-size: 15px; line-height: 1.9; margin: 0 0 18px; }
 .event-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .event-options .opt-btn { min-width: 96px; }
+
+/* ==========================================================================
+   夜间反转：一天 24 分钟，前 12 分钟白底黑字，后 12 分钟黑底白字。
+   只换变量，不动任何布局与尺寸；颜色切换由全局 1.2s transition 平滑完成。
+   放在文件末尾，确保特异性优先于 .watch-night 的 --day-paper 声明。
+   ========================================================================== */
+body.night {
+  color-scheme: dark;
+  color: #f2f2f2;      /* body 直属文本（不在 #app 内）也要可见 */
+  --paper: #0d0d0d;
+  --ink: #f2f2f2;
+  --line: #f2f2f2;
+  --soft-line: #3a3a3a;
+  --muted: #9a9a9a;
+  --muted-2: #7a7a7a;
+  --faint: #4a4a4a;
+  --panel: #0d0d0d;
+  --hover: #1a1a1a;
+  --accent: #f2f2f2;
+  /* 覆盖四时段段的纸底，否则 body 背景会停在 #fbfbfb */
+  --day-paper: #0d0d0d;
+  --day-line: #3a3a3a;
+}
+
+/* 夜间 + 彩色主题：保留像素包的暖色，但整体压暗，避免刺眼 */
+body.night.colorful {
+  --paper: #16120e;
+  --ink: #f0e6d8;
+  --line: #c9a173;
+  --soft-line: #4a3c2e;
+  --muted: #b8a48c;
+  --muted-2: #8d7b68;
+  --faint: #5c4f42;
+  --panel: #16120e;
+  --hover: #241d16;
+  --accent: #e0703f;
+  --day-paper: #16120e;
+  --day-line: #4a3c2e;
+}
+
+/* 夜间遮罩：事件弹窗的黑色半透明遮罩在黑底上无效，改用更强的压暗 + 亮边 */
+body.night .event-overlay { background: rgba(0, 0, 0, .62); }
+body.night .event-card { box-shadow: 0 8px 40px rgba(0, 0, 0, .9); }
+
+/* ==========================================================================
+   移动端适配：390/360 竖屏与横屏小游戏
+   只改尺寸、触控目标与滚动方式；玩法、数值、产出消耗曲线零改动。
+   ========================================================================== */
+@media (max-width: 640px) {
+  /* 1) 给底部悬浮 dock 留出空间，避免遮住最后一行按钮 */
+  #app {
+    padding: 14px 14px calc(92px + env(safe-area-inset-bottom, 0px));
+    font-size: 16px;
+  }
+
+  /* 2) 触控目标放大到 40-44px（iOS HIG / Material 最小值） */
+  .adr-tabs button,
+  .adr-tabs .mark-tab,
+  .adr-status button,
+  .map-legend button {
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 16px;
+  }
+  .corner-dock {
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .corner-dock button {
+    min-width: 54px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+  .event-options .opt-btn { min-height: 44px; flex: 1 1 100%; }
+  .event-close { min-width: 40px; min-height: 40px; }
+  .mission-exit { min-height: 40px; padding: 8px 12px; }
+
+  /* 3) 操作按钮占满列宽，消除窄屏右侧的空白
+        .btn-stack 的 190px 上限是父容器限制，必须一并解除 */
+  .btn-stack { max-width: none; }
+  .adr-btn,
+  .adr-btn.wide { width: 100%; }
+
+  /* 4) 状态栏与页签允许折行，不再挤成一团 */
+  .adr-status { flex-wrap: wrap; row-gap: 4px; line-height: 1.6; }
+  .adr-status .brand-small { flex: 0 0 100%; }
+  .adr-tabs { flex-wrap: wrap; gap: 6px 12px; }
+
+  /* 5) 地图可横向滚动，格子不被裁切 */
+  .map-box { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .map { margin: 0 auto; }
+
+  /* 6) 面板在矮屏可滚动，保证关闭/完成按钮始终可达 */
+  .settings-panel,
+  .event-card {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .event-card { padding: 18px; }
+
+  /* 7) 任务层：把边距让给 iframe */
+  .mission-layer { padding: 6px; }
+  .mission-head { flex-wrap: nowrap; gap: 4px 10px; padding: 6px 10px; }
+  .mission-goal {
+    flex: 1 1 auto;
+    max-width: 42vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mission-meter { margin-left: auto; font-size: 12px; }
+}
+
+/* 手机横屏玩小游戏：压缩所有非游戏区域 */
+@media (max-height: 500px) and (orientation: landscape) {
+  #app { padding-top: 10px; }
+  .mission-layer { padding: 4px; }
+  .mission-head { padding: 4px 10px; }
+  .corner-dock button { min-height: 38px; }
+  .settings-panel,
+  .event-card { max-height: calc(100dvh - 16px); }
+}
+/* 平板等宽屏触摸设备：宽度超过 640px 但仍需要足够大的触控目标 */
+@media (pointer: coarse) and (min-width: 641px) {
+  .adr-tabs button,
+  .adr-tabs .mark-tab,
+  .adr-status button,
+  .map-legend button {
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 16px;
+  }
+  .corner-dock button { min-width: 54px; min-height: 44px; }
+  .event-options .opt-btn { min-height: 44px; }
+  .event-close { min-width: 40px; min-height: 40px; }
+  .mission-exit { min-height: 40px; padding: 8px 12px; }
+}
+
+/* 平板等宽屏触摸设备：宽度超过 640px 但仍需要足够大的触控目标 */
+@media (pointer: coarse) and (min-width: 641px) {
+  .adr-tabs button,
+  .adr-tabs .mark-tab,
+  .adr-status button,
+  .map-legend button {
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 16px;
+  }
+  .corner-dock button { min-width: 54px; min-height: 44px; }
+  .event-options .opt-btn { min-height: 44px; }
+  .event-close { min-width: 40px; min-height: 40px; }
+  .mission-exit { min-height: 40px; padding: 8px 12px; }
+}
+
+/* 竖屏手机进入小游戏时的横屏提示（小游戏自身要求横屏） */
+.rotate-hint {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--soft-line);
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  flex: 0 0 auto;
+}
+
+/* 竖屏手机进入小游戏时的横屏提示（小游戏自身要求横屏） */
+.rotate-hint {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--soft-line);
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  flex: 0 0 auto;
+}

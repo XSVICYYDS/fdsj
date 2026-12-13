@@ -22,8 +22,12 @@ export function secondOfDay(t) {
   return s
 }
 
-/** 时段：一天压缩为 1440 游戏秒，四等分对应昼夜四个时段 */
-const WATCHES = ['深夜', '清晨', '正午', '黄昏']
+/**
+ * 时段：一天 1440 游戏秒四等分，与昼夜对半严格对齐。
+ * 一天从 06:00 天亮开始，因此前两段（0-720 秒）全亮、后两段（720-1440 秒）全暗，
+ * 时段名与画面明暗始终一致：清晨/正午为白，黄昏/深夜为黑。
+ */
+const WATCHES = ['清晨', '正午', '黄昏', '深夜']
 export function watchOf(t) {
   const seg = Math.floor(secondOfDay(t) / (CALENDAR.daySeconds / 4))
   return WATCHES[seg % WATCHES.length]
@@ -31,12 +35,14 @@ export function watchOf(t) {
 
 /**
  * 天内时钟文本（映射为 24 小时制）：1440 游戏秒 = 一天 24 小时，
- * 即每 60 游戏秒 = 1 小时。所以 7:32 对应 452 游戏秒。
+ * 即每 60 游戏秒 = 1 小时。一天从 06:00 天亮起算，
+ * 所以 0 秒 = 06:00，360 秒 = 12:00，720 秒 = 18:00（入夜），1080 秒 = 00:00。
  */
 export function clockOf(t) {
   const s = secondOfDay(t)
-  const h = Math.floor(s / 60)       // 每 60 游戏秒 = 1 小时
-  const m = s % 60                   // 每 1 游戏秒 = 1 分钟
+  const totalMin = 6 * 60 + s        // 06:00 起算
+  const h = Math.floor(totalMin / 60) % 24
+  const m = totalMin % 60            // 每 1 游戏秒 = 1 分钟
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
