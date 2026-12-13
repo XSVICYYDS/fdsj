@@ -96,6 +96,50 @@
     base.log = ['你跨过门槛。', '门后没有灰原。']
   }
 
+  // 昼夜：t=0 白天，t=800 落在 12:00 之后 = 黑夜（一天 1440 秒）
+  if (mode === 'day') {
+    base.flags.visitor = true
+    base.flags.stake = true
+    base.t = 100
+    base.log = ['灯冒出火苗。', '房间很方。']
+  }
+  if (mode === 'night') {
+    base.flags.visitor = true
+    base.flags.stake = true
+    base.t = 900
+    base.log = ['灯还亮着。', '窗外是黑的。']
+  }
+  // 事件：模拟乞者讨干粮的弹窗
+  if (mode === 'event') {
+    base.flags.visitor = true
+    base.flags.stake = true
+    base.t = 100
+    base.event.current = { id: 'beggar', text: '一个乞者站在界桩外。他不说话，只伸出手。' }
+    base.log = ['墙外有脚步。']
+    // 预设自动接管已开启，用于验证事件期间快捷键仍生效
+    base.auto = { enabled: true, keys: { listen: 'KeyL', gather: 'KeyG', scavenge: 'KeyX' } }
+  }
+
+  if (mode === 'pixel') {
+    base.flags.visitor = true
+    base.flags.stake = true
+    base.flags.workshop = true
+    base.pixels = ['pixel1', 'pixel2', 'pixel3']
+    base.flags.pixelColor = true
+    base.log = ['三块颜色拼在一起。灰原有了红，有了蓝。', '世界有了颜色。']
+  }
+
+  if (mode === 'ship') {
+    base.flags.visitor = true
+    base.flags.stake = true
+    base.flags.alienShip = true
+    base.travel.x = 21
+    base.travel.y = -21
+    base.pixels = ['pixel1', 'pixel2', 'pixel3']
+    base.flags.pixelColor = true
+    base.log = ['一艘船埋在灰里。它不是方的。', '你按下唯一的圆按钮。灰原在脚下缩成一小块。']
+  }
+
   // 调试开关：?noraid=1 把下一次来袭推到很远，便于安静查看界面
   if (new URLSearchParams(location.search).get('noraid') === '1') base.raid.nextAtS = 9999999
 

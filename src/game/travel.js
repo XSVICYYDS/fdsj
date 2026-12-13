@@ -1,9 +1,9 @@
 import { CFG } from './config.js'
-import { POIS, FRAGMENTS, FLAVORS, ENDINGS, RES_NAMES } from './content.js'
+import { POIS, FRAGMENTS, FLAVORS, ENDINGS, RES_NAMES, PIXEL_LINES, SHIP_LINES } from './content.js'
 import { buildMission, expeditionTargets, FINALE_DISTANCE } from './mission.js'
 import {
   rand, randInt, pushLog, dist, rectRadius, carryCap, bagWeight, putInBag, depositBag,
-  hpMax, playerAttack, lampState, BAG_KEYS
+  hpMax, playerAttack, lampState, BAG_KEYS, gainRes
 } from './state.js'
 
 const DIR_VEC = { E: [1, 0], S: [0, 1], W: [-1, 0], N: [0, -1] }
@@ -160,6 +160,26 @@ function resolvePOI(state, poi) {
   const tr = state.travel
   tr.visited.push(poi.id)
   pushLog(state, `你抵达${poi.name}。`)
+  // 彩色像素包：收集满 CFG.discovery.pixelTotal 后全局转彩色（纯视觉，不产出资源）
+  if (poi.pixel) {
+    if (!state.pixels.includes(poi.id)) {
+      state.pixels.push(poi.id)
+      pushLog(state, PIXEL_LINES[Math.min(state.pixels.length - 1, PIXEL_LINES.length - 1)])
+      if (state.pixels.length >= CFG.discovery.pixelTotal && !state.flags.pixelColor) {
+        state.flags.pixelColor = true
+        pushLog(state, '世界有了颜色。')
+      }
+    }
+    return
+  }
+  // 外星飞船：首次抵达展开星球逃离剧情，解锁 3D 星球场景入口
+  if (poi.ship) {
+    if (!state.flags.alienShip) {
+      state.flags.alienShip = true
+      pushLog(state, ...SHIP_LINES)
+    }
+    return
+  }
   if (poi.core) {
     startCombat(state, 'warden', { frag: poi.frag, core: 1 })
     return
@@ -239,14 +259,17 @@ export function move(state, dir, auto = false) {
     tr.mileage -= 1
     tr.halfFood = 0
   } else {
+    // 干粮按「每 2 方 1 份」扣，与自动/手动无关。野外粮尽不再硬停：
+    // 原实现只在 auto 分支扣 HP，而粮尽时手动走不动、自动也会被同一判定挡住，
+    // 玩家会被永久困在灰原上。现按设计文档 2.5「粮尽则每步 HP −1 走回」结算。
     const needFood = tr.halfFood + 0.5 >= 1
-    if (needFood && tr.bag.food < 1 && !auto) {
-      pushLog(state, '走不动了。')
-      return false
-    }
-    // 粮尽时保持背包为 0，不再扣成负数；auto 分支据此每步扣 HP
+    const starving = needFood && tr.bag.food < 1
     if (needFood) { tr.bag.food = Math.max(0, tr.bag.food - 1); tr.halfFood -= 1 }
     tr.halfFood += 0.5
+    if (starving && (nx !== 0 || ny !== 0)) {
+      state.hp -= CFG.travel.noFoodReturnHpPerStep
+      if (state.hp <= 0) { faint(state); return true }
+    }
   }
   const leftHome = tr.x === 0 && tr.y === 0 && (nx !== 0 || ny !== 0)
   tr.x = nx
@@ -256,10 +279,6 @@ export function move(state, dir, auto = false) {
   state.cd.move = CFG.travel.stepS
   if (leftHome) state.stats.trips++
   state.stats.maxDist = Math.max(state.stats.maxDist, dist(nx, ny))
-  if (auto && tr.bag.food === 0) {
-    state.hp -= CFG.travel.noFoodReturnHpPerStep
-    if (state.hp <= 0) { faint(state); return true }
-  }
   pushLog(state, `你向${DIR_NAME[dir]}走了一方。`)
   const outpost = tr.outposts.find((o) => o.x === nx && o.y === ny && !o.rested)
   if (outpost) {
@@ -456,10 +475,86 @@ export function settleFinaleMission(state, progress) {
   state.mission = null
   if (d >= FINALE_DISTANCE) {
     state.flags.starGate = true
-    pushLog(state, '门后走到尽头。星门亮着，像一盏没有灯的灯。')
+    // 门后走到尽头即跨过门槛：否则结局 A 的分支永远不可达，终局会停在门面板上
+    state.title = ENDINGS.A.title
+    state.ending = 'A'
+    pushLog(state, '门后走到尽头。星门亮着，像一盏没有灯的灯。', ...ENDINGS.A.lines)
   } else {
     pushLog(state, `门后走了 ${d} 格。星门还很远。`)
   }
+  return true
+}
+
+/**
+ * 3D 星球逃离：外星飞船剧情解锁后进入，复用 stage4 体素场景。
+ * 完成只设 planet3d 视觉 flag，不改任何资源账本。
+ */
+export function startPlanetMission(state) {
+  if (!state.flags.alienShip || state.mission || state.ending) return false
+  state.mission = buildMission('planet', { distance: CFG.discovery.planetDistance })
+  pushLog(state, '舱门在身后合上。脚下是一整颗星球。')
+  return true
+}
+
+export function settlePlanetMission(state, progress) {
+  const m = state.mission
+  if (!m || m.kind !== 'planet') return false
+  const d = Math.max(0, Math.round(progress.distance || 0))
+  const target = Math.max(1, m.params.distance)
+  state.mission = null
+  if (d >= target || progress.reached) {
+    state.flags.planet3d = true
+    pushLog(state, '你走到了星球边缘。3D 的世界在脚下展开。')
+  } else {
+    pushLog(state, `在星球上走了 ${d} 格。边缘还很远。`)
+  }
+  return true
+}
+
+/**
+ * 隧道：独立场景节点，接入 12 关坑人陷阱跑酷。
+ * 每通过 1 关奖励 1 方石（沿用既有资源字段，不新增产出曲线），并设 tunnel flag。
+ */
+export function startTunnel(state) {
+  if (state.mission || state.combat || state.ending) return false
+  if (!state.flags.stake) {
+    pushLog(state, '隧道口在界墙外。先立起界桩。')
+    return false
+  }
+  state.mission = buildMission('tunnel', { levels: 3 })
+  pushLog(state, '墙根下有一道隧道。里面传来方块落地的声音。')
+  return true
+}
+
+export function settleTunnelMission(state, progress) {
+  const m = state.mission
+  if (!m || m.kind !== 'tunnel') return false
+  const cleared = Math.max(0, Math.min(m.params.levels, Math.round(progress.cleared || 0)))
+  state.flags.tunnel = true
+  if (cleared > 0) {
+    // 方石奖励受库存上限约束，沿用 gainRes 的既有规则
+    const got = gainRes(state, 'stone', cleared)
+    pushLog(state, `隧道里过了 ${cleared} 关，带回 ${got} 块方石。`)
+  } else {
+    pushLog(state, '隧道里没有进展。')
+  }
+  state.mission = null
+  return true
+}
+
+/** 射击玩法结算：击倒数换成铁料，沿用既有资源字段。 */
+export function settleShooterMission(state, progress) {
+  const m = state.mission
+  if (!m || m.kind !== 'shooter') return false
+  const kills = Math.max(0, Math.min(m.params.targets, Math.round(progress.kills || 0)))
+  state.flags.sword = true
+  if (kills > 0) {
+    const got = gainRes(state, 'iron', kills)
+    pushLog(state, `剑带回 ${kills} 个目标，换得 ${got} 块铁料。`)
+  } else {
+    pushLog(state, '靶子都还在。')
+  }
+  state.mission = null
   return true
 }
 

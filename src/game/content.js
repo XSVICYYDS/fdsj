@@ -1,3 +1,5 @@
+import { CFG } from './config.js'
+
 export const OPENING = ['灯芯是冷的。', '房间是方的。', '你不记得别的形状。']
 
 export const WHISPERS = [
@@ -60,7 +62,28 @@ export const POIS = [
   { id: 'stonepile', x: 16, y: 4, name: '石堆', loot: { stone: 20 } },
   { id: 'cellar', x: -13, y: 14, name: '旧粮窖', loot: { food: 20 } },
   { id: 'fiberbed', x: 7, y: 17, name: '纤维丛', loot: { fiber: 12 } },
-  { id: 'railend', x: -22, y: 8, name: '锈轨尽头', loot: { iron: 15 }, potion: 1 }
+  { id: 'railend', x: -22, y: 8, name: '锈轨尽头', loot: { iron: 15 }, potion: 1 },
+  // 彩色像素包：三处，收集后全局视觉从黑白平滑转彩色（纯视觉，不改资源）
+  { id: 'pixel1', x: 11, y: 11, name: '彩色像素包', pixel: 1 },
+  { id: 'pixel2', x: -12, y: -11, name: '彩色像素包', pixel: 1 },
+  { id: 'pixel3', x: 3, y: -19, name: '彩色像素包', pixel: 1 },
+  // 外星飞船：首次抵达触发星球逃离剧情，完成后解锁 3D 星球场景
+  { id: 'alienShip', x: CFG.discovery.shipX, y: CFG.discovery.shipY, name: '外星飞船', ship: true }
+]
+
+/** 像素包的观察式文案：集齐后世界不再是黑的白的 */
+export const PIXEL_LINES = [
+  '你捡起一块颜色。它和别的东西都不一样。',
+  '第二块颜色在口袋里发烫。',
+  '三块颜色拼在一起。灰原有了红，有了蓝。'
+]
+
+/** 星球逃离剧情：分四段，在日志里逐行展开 */
+export const SHIP_LINES = [
+  '一艘船埋在灰里。它不是方的。',
+  '舱门上写着别的文字。你看不懂，但手先伸了过去。',
+  '里面有座位。座椅朝着天。',
+  '你按下唯一的圆按钮。灰原在脚下缩成一小块。'
 ]
 
 export const EVENTS = [
@@ -68,7 +91,7 @@ export const EVENTS = [
   { id: 'stray', name: '迷途者', w: 6, text: '一个迷途者问路。他的眼睛不看方向，只看格子。', options: ['收留', '指路'] },
   { id: 'omen', name: '削蚀前兆', w: 5, text: '阴影在安全区边缘排成了一行。整齐的行列。' },
   { id: 'rain', name: '雨', w: 6, text: '雨落下来。每一滴都落在格子的交点上。' },
-  { id: 'merchant', name: '哑商', w: 4, text: '哑商摆开他的货。他比划着，等你选。', options: ['方石10换铁料4', '干粮10换纤维6', '离开'] },
+  { id: 'merchant', name: '哑商', w: 4, text: '哑商摆开他的货。他比划着，等你选。', options: [...CFG.merchant.offers.map((o) => o.label), CFG.merchant.leave] },
   { id: 'whisper', name: '低语', w: 5, text: null },
   { id: 'drawing', name: '孩童的画', w: 2, once: true, text: '有人在墙上留了一幅画。画上是圆的东西。' },
   { id: 'sick', name: '病', w: 4, minPop: 6, text: '一个居民病倒了。他咳出的声音是方的。', options: ['给汤药', '不给'] },

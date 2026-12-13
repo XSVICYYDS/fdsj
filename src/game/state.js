@@ -12,6 +12,12 @@ export function createInitialState() {
   return {
     v: 1,
     t: 0,
+    speed: 1,   // 游戏倍速：1 或 2；只影响时间推进快慢，不改变任何数值规则
+    // 自动化操作：独立按键 + 全局开关。按键触发与手动点击走同一 dispatch 路径。
+    auto: {
+      enabled: false,
+      keys: { listen: 'KeyL', gather: 'KeyG', scavenge: 'KeyX' }
+    },
     seed: 20261129,
     started: false,
     ending: null,
@@ -39,7 +45,12 @@ export function createInitialState() {
       rainWhispers: false,
       gate: false,
       tank: false,
-      starGate: false
+      sword: false,
+      starGate: false,
+      tunnel: false,
+      pixelColor: false,
+      alienShip: false,
+      planet3d: false
     },
     acc: { lamp: 0, job: 0, eat: 0, trap: 0, stove: 0, dark: 0, visitor: 0, ironFrac: 0, settle: 0 },
     raid: { nextAtS: 0, count: 0 },
@@ -71,6 +82,8 @@ export function createInitialState() {
     wallStock: { cores: 0, iron: 0, stone: 0 },
     frags: [],
     cores: 0,
+    // 彩色像素包：在漫漫尘途收集，集满后全局进入彩色（只影响视觉，不改任何数值）
+    pixels: [],
     inventory: {
       spear: 0,
       ironSpear: 0,
@@ -78,7 +91,8 @@ export function createInitialState() {
       hideArmor: 0,
       ironArmor: 0,
       potion: 0,
-      pack: 0
+      pack: 0,
+      sword: 0
     },
     stats: { trips: 0, maxDist: 0, raids: 0, combats: 0 },
     combat: null,
@@ -86,6 +100,20 @@ export function createInitialState() {
     mission: null,
     log: [...OPENING]
   }
+}
+
+/** 旧存档迁移：把历史版本里可能遗留的字段补正，避免读档后状态不一致。 */
+function migrate(saved) {
+  // 冷却表只保留当前动作表里真实存在的键，负值归零
+  const cd = {}
+  for (const k of Object.keys(saved.cd || {})) {
+    const v = saved.cd[k]
+    if (typeof v === 'number' && Number.isFinite(v)) cd[k] = Math.max(0, v)
+  }
+  // 倍速非法值（旧档无此字段或手工篡改）回落到 1，避免推进 0 步或加速异常
+  const speed = saved.speed === 2 ? 2 : 1
+  // 日志顺序在旧版是倒序（pushLog 曾用 unshift），无法判定版本，保持原样交给调用方
+  return { ...saved, cd, speed }
 }
 
 export function saveGame(state) {
@@ -97,31 +125,58 @@ export function saveGame(state) {
   }
 }
 
+/**
+ * 把任意存档对象归一化为完整状态：迁移旧字段 + 深度补全缺失字段。
+ * 读档与导入共用同一条路径，保证 JSON 导入后不会因缺字段崩溃。
+ * 返回 null 表示数据不可用（版本不对或结构非法）。
+ */
+export function normalizeSave(savedRaw) {
+  if (!savedRaw || typeof savedRaw !== 'object' || Array.isArray(savedRaw)) return null
+  const saved = migrate(savedRaw)
+  if (saved.v !== 1) return null
+  const base = createInitialState()
+  return {
+    ...base, ...saved,
+    res: { ...base.res, ...saved.res },
+    cd: { ...base.cd, ...saved.cd },
+    buildings: { ...base.buildings, ...saved.buildings },
+    flags: { ...base.flags, ...saved.flags },
+    acc: { ...base.acc, ...saved.acc },
+    event: { ...base.event, ...saved.event, done: { ...base.event.done, ...saved.event?.done } },
+    raid: { ...base.raid, ...saved.raid },
+    wallStock: { ...base.wallStock, ...saved.wallStock },
+    inventory: { ...base.inventory, ...saved.inventory },
+    stats: { ...base.stats, ...saved.stats },
+    travel: { ...base.travel, ...saved.travel, bag: { ...base.travel.bag, ...saved.travel?.bag } },
+    auto: { ...base.auto, ...saved.auto, keys: { ...base.auto.keys, ...saved.auto?.keys } },
+    people: Array.isArray(saved.people) ? saved.people : base.people,
+    frags: Array.isArray(saved.frags) ? saved.frags : base.frags,
+    pixels: Array.isArray(saved.pixels) ? saved.pixels : base.pixels,
+    log: Array.isArray(saved.log) ? saved.log : base.log
+  }
+}
+
 export function loadGame() {
   try {
     const raw = localStorage.getItem(SAVE_KEY)
     if (!raw) return null
-    const saved = JSON.parse(raw)
-    if (saved.v !== 1) return null
-    const base = createInitialState()
-    // 深度合并：旧存档缺少的新字段回落到默认值，避免读取后直接崩溃
-    return {
-      ...base, ...saved,
-      res: { ...base.res, ...saved.res },
-      cd: { ...base.cd, ...saved.cd },
-      buildings: { ...base.buildings, ...saved.buildings },
-      flags: { ...base.flags, ...saved.flags },
-      acc: { ...base.acc, ...saved.acc },
-      event: { ...base.event, ...saved.event, done: { ...base.event.done, ...saved.event?.done } },
-      raid: { ...base.raid, ...saved.raid },
-      wallStock: { ...base.wallStock, ...saved.wallStock },
-      inventory: { ...base.inventory, ...saved.inventory },
-      stats: { ...base.stats, ...saved.stats },
-      travel: { ...base.travel, ...saved.travel, bag: { ...base.travel.bag, ...saved.travel?.bag } },
-      people: Array.isArray(saved.people) ? saved.people : base.people,
-      frags: Array.isArray(saved.frags) ? saved.frags : base.frags,
-      log: Array.isArray(saved.log) ? saved.log : base.log
-    }
+    return normalizeSave(JSON.parse(raw))
+  } catch (e) {
+    return null
+  }
+}
+
+/** 导出状态为格式化 JSON 文本 */
+export function exportSave(state) {
+  return JSON.stringify(state, null, 2)
+}
+
+/** 从 JSON 文本导入，返回完整状态或 null（结构/内容非法） */
+export function importSave(text) {
+  try {
+    if (typeof text !== 'string') return null
+    const data = JSON.parse(text)
+    return normalizeSave(data)
   } catch (e) {
     return null
   }
@@ -147,9 +202,13 @@ export function randInt(state, min, max) {
   return min + Math.floor(rand(state) * (max - min + 1))
 }
 
+/**
+ * 日志按时间顺序追加（同一次结算的几行保持原序），界面从尾部取最近的若干行。
+ * 原实现用 unshift，同批文本会倒序，叙事因果被打乱。
+ */
 export function pushLog(state, ...lines) {
-  state.log.unshift(...lines.filter(Boolean))
-  state.log.length = Math.min(state.log.length, 8)
+  state.log.push(...lines.filter(Boolean))
+  if (state.log.length > 8) state.log.splice(0, state.log.length - 8)
 }
 
 export function dist(x, y) {
@@ -242,6 +301,7 @@ export function hpMax(state) {
 
 export function playerAttack(state) {
   const w = CFG.combat.weapons
+  if (state.inventory.sword > 0) return CFG.combat.playerBaseAtk + w.sword
   if (state.inventory.cleaver > 0) return CFG.combat.playerBaseAtk + w.cleaver
   if (state.inventory.ironSpear > 0) return CFG.combat.playerBaseAtk + w.ironSpear
   if (state.inventory.spear > 0) return CFG.combat.playerBaseAtk + w.spear
@@ -274,4 +334,25 @@ export function phase(state) {
   if (!state.flags.stake) return 'growth'
   if (state.frags.length < 6) return 'explore'
   return 'endgame'
+}
+
+/** 自动化操作：动作 ↔ 按键映射（纯函数，无副作用） */
+export const AUTO_ACTIONS = ['listen', 'gather', 'scavenge']
+export const AUTO_ACTION_NAMES = { listen: '倾听', gather: '采集', scavenge: '拾掇' }
+
+/** 由按键码反查自动化动作；未启用或按键不匹配时返回 null */
+export function autoActionForCode(state, code) {
+  if (!state.auto || !state.auto.enabled) return null
+  const keys = state.auto.keys || {}
+  for (const action of AUTO_ACTIONS) {
+    if (keys[action] === code) return action
+  }
+  return null
+}
+
+/** 切换自动化全局开关，返回新状态 */
+export function setAutoEnabled(state, enabled) {
+  if (!state.auto) state.auto = { enabled: false, keys: {} }
+  state.auto.enabled = !!enabled
+  return state.auto.enabled
 }

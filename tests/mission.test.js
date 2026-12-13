@@ -3,7 +3,7 @@ import { CFG } from '../src/game/config.js'
 import {
   createInitialState, dispatch, tick, advanceSecond, startCombat, buildGate,
   finishMission, resolveRaid, hpMax, rectRadius,
-  buildMission, missionUrl, missionProgressText, combatLevel, raidDifficulty,
+  buildMission, missionUrl, missionProgressText, missionOutcomeText, combatLevel, raidDifficulty,
   MISSION_STAGE, RAID_WAVES, FINALE_DISTANCE
 } from '../src/game/index.js'
 
@@ -244,5 +244,72 @@ describe('门后：星门开启才允许跨过门槛', () => {
     s.flags.beast = true
     expect(dispatch(s, 'ending', 'A')).toBe(false)
     expect(dispatch(s, 'ending', 'B')).toBe(true)
+  })
+
+  it('门后走够 500 格即直接跨门，结局 A 不再断在门面板上', () => {
+    const s = started()
+    s.flags.beast = true
+    dispatch(s, 'finale')
+    finishMission(s, { distance: FINALE_DISTANCE })
+    expect(s.flags.starGate).toBe(true)
+    expect(s.ending).toBe('A')
+    expect(s.title).toBe('门外的世界')
+  })
+
+  it('星门已亮的导入档未被自动结局时，仍可手动选择结局 A', () => {
+    // App 侧删掉了星门后不可达的按钮分支，chooseEnding 的守卫保留给导入档与测试
+    const s = started()
+    s.flags.beast = true
+    s.flags.starGate = true
+    expect(dispatch(s, 'ending', 'A')).toBe(true)
+    expect(s.ending).toBe('A')
+  })
+})
+
+describe('隧道：界桩立起后从墙根下的入口进入', () => {
+  it('未立界桩时拒绝下隧道', () => {
+    const s = started()
+    expect(dispatch(s, 'tunnel')).toBe(false)
+    expect(s.mission).toBe(null)
+  })
+
+  it('下隧道拉起 stage5，结算按通过关数带回方石并记下隧道', () => {
+    const s = started()
+    s.flags.stake = true
+    expect(dispatch(s, 'tunnel')).toBe(true)
+    expect(s.mission.kind).toBe('tunnel')
+    expect(s.mission.stage).toBe(5)
+    const before = s.res.stone
+    finishMission(s, { cleared: 2 })
+    expect(s.flags.tunnel).toBe(true)
+    expect(s.res.stone).toBe(before + 2)
+  })
+})
+
+describe('结算可见反馈与进度兜底', () => {
+  it('战斗未上报时用敌人真实血量兜底，不再闪出假的 100', () => {
+    const m = buildMission('combat', { key: 'beast' })
+    const p = missionProgressText(m, {})
+    expect(p.text).toBe('30/30')
+    expect(p.max).toBe(30)
+  })
+
+  it('战斗上报后显示实时血量', () => {
+    const m = buildMission('combat', { key: 'warden' })
+    const p = missionProgressText(m, { enemyHp: 5, enemyHpMax: 14 })
+    expect(p.text).toBe('5/14')
+  })
+
+  it('四类任务都能生成一句结算反馈', () => {
+    expect(missionOutcomeText(buildMission('combat', { key: 'shade' }), { win: true })).toContain('散开')
+    expect(missionOutcomeText(buildMission('combat', { key: 'shade' }), { forfeit: true })).toContain('退走')
+    expect(missionOutcomeText(buildMission('raid', { atk: 3 }), { waves: 3, totalWaves: 3 })).toContain('守住')
+    expect(missionOutcomeText(buildMission('expedition', { targets: 3 }), { kills: 2 })).toContain('2 方里程')
+    expect(missionOutcomeText(buildMission('finale', {}), { distance: 500 })).toContain('星门亮着')
+  })
+
+  it('空任务或无结算数据不产生反馈', () => {
+    expect(missionOutcomeText(null, {})).toBe('')
+    expect(missionOutcomeText(buildMission('raid', {}), null)).toContain('柴薪少了')
   })
 })

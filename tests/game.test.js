@@ -4,7 +4,7 @@ import {
   createInitialState, tick, dispatch, buildingCost, rectRadius, lampState,
   housingCap, defense, playerAttack, hpMax, bagWeight, putInBag, carryCap,
   resolveRaid, markLine, startCombat, combatAction, chooseEnding,
-  depositBag, phase, RES_KEYS, SAVE_KEY, loadGame, saveGame, advanceSecond
+  depositBag, phase, RES_KEYS, SAVE_KEY, loadGame, saveGame, advanceSecond, effectiveWorkers
 } from '../src/game/index.js'
 
 function started() {
@@ -216,7 +216,7 @@ describe('出行与终局', () => {
     dispatch(s, 'move', 'E')
     expect(s.travel.visited).toContain('well')
     expect(s.frags).toContain(1)
-    expect(s.log.slice(0, 2)).toContain('水记得圆。')
+    expect(s.log.slice(-3)).toContain('水记得圆。')
   })
 
   it('返程自动逐格回到方室并卸下背包', () => {
@@ -317,7 +317,7 @@ describe('完善项：停驻、事件范围、灯耗与反馈', () => {
     const s = started()
     s.flags.visitor = true
     dispatch(s, 'gather')
-    expect(s.log[0]).toMatch(/柴薪\+\d/)
+    expect(s.log[s.log.length - 1]).toMatch(/柴薪\+\d/)
   })
 
   it('逐秒递减冷却，每满 5 秒才结算一次', () => {
@@ -372,11 +372,30 @@ describe('完善项：停驻、事件范围、灯耗与反馈', () => {
     expect(s.travel.autoPath.length).toBe(2)
     run(s, 20)
     expect(s.travel.x).toBe(1)
-    expect(s.hp).toBe(19)
+    // 第一步 halfFood 由 0 → 0.5，尚未跨过「每 2 方 1 份」的阈值，不扣 HP
+    expect(s.hp).toBe(20)
     expect(s.travel.bag.food).toBeGreaterThanOrEqual(0)
     run(s, 20)
+    // 回到方室即卸货补粮，最后一步不扣 HP
     expect(s.travel.x).toBe(0)
-    expect(s.hp).toBe(18)
+    expect(s.hp).toBe(20)
+  })
+
+  it('野外粮尽不会把玩家困在灰原：手动与自动都能继续走，按步扣 HP', () => {
+    const s = started()
+    s.flags.stake = true
+    s.travel.x = 3
+    s.travel.bag.food = 0
+    s.res.food = 0
+    // 手动走一步：不再被「走不动了」拦住
+    s.cd.move = 0
+    expect(dispatch(s, 'move', 'W')).toBe(true)
+    expect(s.travel.x).toBe(2)
+    expect(s.hp).toBe(20)
+    // 继续走，跨过 2 方阈值后开始扣 HP
+    s.cd.move = 0
+    expect(dispatch(s, 'move', 'W')).toBe(true)
+    expect(s.hp).toBe(19)
   })
 
   it('雨切换时按比例换算 burnTicks，灯剩余时间不突刺', () => {
@@ -412,8 +431,70 @@ describe('完善项：停驻、事件范围、灯耗与反馈', () => {
     expect(s.t).toBeGreaterThan(100 * 60)
   })
 
-  it('石屋可建造并提升人口上限', () => {
+  it('日志按时间正序追加，同一次结算的多行保持原序', () => {
     const s = started()
+    s.flags.stake = true
+    s.res.food = 20
+    s.travel.x = 5
+    s.travel.y = 2
+    dispatch(s, 'move', 'E')
+    // 残片文本 '井是方的。' 必须先于 '水记得圆。'
+    const a = s.log.indexOf('井是方的。')
+    const b = s.log.indexOf('水记得圆。')
+    expect(a).toBeGreaterThanOrEqual(0)
+    expect(b).toBeGreaterThan(a)
+    expect(s.log[s.log.length - 1]).toBe('水记得圆。')
+  })
+
+  it('粮食重新充足后，饥饿居民能恢复工作', () => {
+    const s = started()
+    s.flags.visitor = true
+    s.buildings.hut = 1
+    s.res.food = 0
+    s.people.push({ id: 1, job: 'fuel', hungerS: 0, injuryS: 0, sickS: 0 })
+    run(s, 180) // 第一个进食刻：无粮，饥饿 +180
+    expect(s.people[0].hungerS).toBe(180)
+    expect(effectiveWorkers(s, 'fuel')).toBe(0)
+    s.res.food = 10
+    run(s, 180) // 第二个进食刻：足额进食，饥饿清零
+    expect(s.people[0].hungerS).toBe(0)
+    expect(effectiveWorkers(s, 'fuel')).toBe(1)
+  })
+
+  it('连续饥饿达到 10 分钟后离场，而不是永不触发', () => {
+    const s = started()
+    s.flags.visitor = true
+    s.buildings.hut = 1
+    s.res.food = 0
+    s.people.push({ id: 1, job: 'idle', hungerS: 0, injuryS: 0, sickS: 0 })
+    // 来访者每 5 分钟可能再送人来，故只断言「初始那位」被清走
+    const firstId = s.people[0].id
+    run(s, 900)
+    expect(s.people.some((p) => p.id === firstId)).toBe(false)
+  })
+
+  it('灯耗速率单一来源：雨天与常态的阈值取自 CFG', () => {
+    expect(CFG.lamp.burnTickDry).toBe(60)
+    expect(CFG.lamp.burnTickRain).toBe(40)
+    const s = started()
+    s.event.rainUntil = 600
+    run(s, 40)
+    expect(s.chamber).toBe(9)
+    expect(s.burnTicks).toBe(0)
+  })
+
+  it('新居民 id 不与已有居民重号（旧存档缺 nextResidentId 时也不重号）', () => {
+    const s = started()
+    s.flags.visitor = true
+    s.buildings.hut = 3
+    s.people.push({ id: 1, job: 'idle', hungerS: 0, injuryS: 0, sickS: 0 })
+    s.nextResidentId = 1 // 模拟旧存档：计数器与现有 id 冲突
+    dispatch(s, 'event', 0) // 迷途者收留 → 走 addResident
+    const ids = s.people.map((p) => p.id)
+    expect(new Set(ids).size).toBe(ids.length)
+  })
+
+  it('石屋可建造并提升人口上限', () => {    const s = started()
     s.flags.visitor = true
     s.res.wood = 100
     s.res.stone = 100
@@ -496,5 +577,22 @@ describe('完善项：停驻、事件范围、灯耗与反馈', () => {
     expect(loaded.people).toEqual([])
     saveGame(loaded)
     expect(JSON.parse(store[SAVE_KEY]).t).toBe(120)
+  })
+})
+
+describe('事件弹窗：关闭不结算', () => {
+  it('dismissEvent 只收起事件，不改资源', () => {
+    const s = createInitialState()
+    s.started = true
+    s.event.current = { id: 'beggar', text: '一个乞者站在界桩外。' }
+    const before = JSON.stringify(s.res)
+    expect(dispatch(s, 'dismissEvent')).toBe(true)
+    expect(s.event.current).toBe(null)
+    expect(JSON.stringify(s.res)).toBe(before)
+  })
+
+  it('没有事件时关闭返回 false', () => {
+    const s = createInitialState()
+    expect(dispatch(s, 'dismissEvent')).toBe(false)
   })
 })

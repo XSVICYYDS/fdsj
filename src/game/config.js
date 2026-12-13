@@ -1,6 +1,20 @@
+/** 日历：1 游戏秒 = 1 现实秒（1 倍速）。一天 24 分钟 = 1440 秒，共 360 天 = 144 小时。 */
+export const CALENDAR = {
+  daySeconds: 24 * 60,   // 1440 秒 / 天
+  totalDays: 360,
+  totalSeconds: 360 * 24 * 60,  // 518400 秒 = 144 小时（1×），72 小时（2×）
+  hoursTotal1x: 144,
+  hoursTotal2x: 72
+}
+
 export const CFG = {
   tick: 5,
-  lamp: { burnPerMin: 1, chamberCap: 10, brightMin: 3, dimMin: 1, feedAmount: 5, feedCd: 2 },
+  // burnTickDry/burnTickRain：灯膛每减 1 柴所需的秒数（常态 60、雨天 40，即雨天耗速 ×1.5）。
+  // 引擎结算与界面倒计时共用这一对常量，避免两处硬编码漂移。
+  lamp: {
+    burnPerMin: 1, chamberCap: 10, brightMin: 3, dimMin: 1, feedAmount: 5, feedCd: 2,
+    burnTickDry: 60, burnTickRain: 40
+  },
   initial: { fuel: 10 },
   actions: {
     scavenge: { cd: 30, fuel: [1, 2], woodP: 0.25, fiberP: 0.05 },
@@ -25,7 +39,8 @@ export const CFG = {
   rect: { R0: 60, shrinkPer45Min: 1, RMin: 44 },
   combat: {
     playerHp: 20, playerBaseAtk: 1,
-    weapons: { spear: 2, ironSpear: 4, cleaver: 7 },
+    // sword 为新增的剑类武器：伤害与裁刀同档，触发火柴人射击玩法，不改变既有武器数值
+    weapons: { spear: 2, ironSpear: 4, cleaver: 7, sword: 7 },
     armors: { hideArmor: 5, ironArmor: 10 },
     potionHeal: 8,
     enemies: {
@@ -70,8 +85,26 @@ export const CFG = {
     potion: { name: '汤药', cost: { fiber: 4, raw: 2 } },
     pack: { name: '背架', cost: { fiber: 6 }, mult: 1.6, max: 3 },
     // 新增：履带车是「坦克远征」小游戏的入场券，不占用原有产出曲线
-    tank: { name: '履带车', cost: { iron: 25, wood: 20 } }
+    tank: { name: '履带车', cost: { iron: 25, wood: 20 } },
+    // 新增：剑解锁「火柴人射击」玩法；成本取裁刀同档，不改动既有曲线
+    sword: { name: '剑', cost: { iron: 12, stone: 6 } }
+  },
+  // 视觉发现：像素包集满即全局转彩色；飞船是灰原上的一次性剧情节点，剧情完成后解锁 3D 星球。
+  // 纯视觉/剧情开关，不参与任何资源产出与消耗。
+  discovery: {
+    pixelTotal: 3,       // 灰原上彩色像素包数量，集满即切换彩色
+    shipX: 21,           // 外星飞船坐标（界墙外、裁剪半径内的灰原边缘）
+    shipY: -21,
+    planetDistance: 60   // 3D 星球逃离目标格数（复用 stage4 体素场景）
   },
   event: { intervalS: [180, 360], p: 0.5 },
+  // 哑商报价：文案、付出、所得集中定义，事件文案/结算/界面置灰三处共用，避免数值漂移。
+  merchant: {
+    offers: [
+      { label: '方石10换铁料4', cost: { stone: 10 }, gain: { iron: 4 }, reply: '他递过四块铁料。' },
+      { label: '干粮10换纤维6', cost: { food: 10 }, gain: { fiber: 6 }, reply: '他递过六束纤维。' }
+    ],
+    leave: '离开'
+  },
   save: { intervalS: 30 }
 }

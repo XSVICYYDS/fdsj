@@ -1,0 +1,12 @@
+{
+  "generated": "2026-12-13 12:33:45",
+  "frames": 900,
+  "durationMs": 15000,
+  "avgFps": 60.0,
+  "meanGapMs": 16.67,
+  "p5GapMs": 16.6,
+  "p95GapMs": 16.7,
+  "minFps": 59.9,
+  "maxFps": 60.2,
+  "note": "headless + 禁用GPU（SwiftShader软渲染），真机数字需复测"
+}

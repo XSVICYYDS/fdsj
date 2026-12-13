@@ -8,7 +8,8 @@ import {
 import {
   move, returnHome, stopTravel, buildOutpost, fastTravel, unloadAtWall, buildGate, combatAction,
   chooseEnding, dropItem, settleCombatMission, settleExpeditionMission, settleFinaleMission,
-  startTankExpedition, startFinaleMission, forfeitCombat
+  startTankExpedition, startFinaleMission, forfeitCombat, startTunnel,
+  settleTunnelMission, settleShooterMission, startPlanetMission, settlePlanetMission
 } from './travel.js'
 
 const DIRS = {
@@ -30,35 +31,45 @@ export function markLine(state) {
 
 function addResident(state) {
   if (state.people.length >= housingCap(state) || state.people.length >= CFG.resident.cap) return false
-  state.people.push({ id: state.nextResidentId++, job: 'idle', hungerS: 0, injuryS: 0, sickS: 0 })
+  // id 必须单调递增：loadGame 会深合并存档，旧存档若缺 nextResidentId 会回落为 1，
+  // 而 people 里的 id 仍在，直接沿用会造成重号（界面按 id 分配岗位会错人）。
+  let id = Math.max(1, state.nextResidentId || 1)
+  while (state.people.some((p) => p.id === id)) id++
+  state.nextResidentId = id + 1
+  state.people.push({ id, job: 'idle', hungerS: 0, injuryS: 0, sickS: 0 })
   return true
 }
 
 function processResidents(state) {
+  // 饥饿按「秒」累积：进食刻（每 3 分钟）未吃饱则 +180s，其余时间不自动衰减。
+  // 只有进食成功才清零（见 processEating）——否则「饿→干活」的缺口无法自愈。
+  // 累积达到 starveLeaveMin 即离场；原实现在此每 tick 减 5，与 10 分钟阈值永不可达。
   for (const p of state.people) {
     p.injuryS = Math.max(0, p.injuryS - 5)
     p.sickS = Math.max(0, p.sickS - 5)
-    if (state.res.food > 0) p.hungerS = Math.max(0, p.hungerS - 5)
   }
+  const leaveAt = CFG.resident.starveLeaveMin * 60
   const before = state.people.length
-  state.people = state.people.filter((p) => p.hungerS < CFG.resident.starveLeaveMin * 60)
+  state.people = state.people.filter((p) => p.hungerS < leaveAt)
   if (state.people.length < before) {
     pushLog(state, '一个居民不见了。他的格子空着。')
   }
 }
 
 function processLamp(state) {
-  // 雨：灯耗 ×1.5（40 秒/柴，常态 60 秒/柴）
+  // 雨：灯耗 ×1.5（burnTickRain 秒/柴，常态 burnTickDry 秒/柴），速率统一取自 CFG
+  const dry = CFG.lamp.burnTickDry
+  const wet = CFG.lamp.burnTickRain
   const raining = state.t < state.event.rainUntil
   if (state.event.rainActive !== raining) {
     // 切换燃烧速率时按比例换算已烧 tick，保证灯剩余时间连续、不突刺
-    const oldRate = state.event.rainActive ? 40 : 60
-    const newRate = raining ? 40 : 60
+    const oldRate = state.event.rainActive ? wet : dry
+    const newRate = raining ? wet : dry
     state.burnTicks = Math.round(state.burnTicks * newRate / oldRate)
     state.event.rainActive = raining
   }
   if (state.chamber > 0) {
-    const burnThreshold = raining ? 40 : 60
+    const burnThreshold = raining ? wet : dry
     state.burnTicks += 5
     state.lampBurnS += 5
     if (state.burnTicks >= burnThreshold) {
@@ -126,9 +137,15 @@ function processEating(state) {
     state.res.food -= need
     state.people.forEach((p) => { p.hungerS = 0 })
   } else {
+    // 只喂饱一部分人：先喂最饿的（饥饿时间最长者），其余累加饥饿时间
+    const fed = Math.max(0, Math.floor(state.res.food))
     state.res.food = 0
-    state.people.forEach((p) => { p.hungerS += 180 })
-    pushLog(state, '干粮见底了。')
+    const queue = [...state.people].sort((a, b) => b.hungerS - a.hungerS)
+    queue.forEach((p, i) => {
+      if (i < fed) p.hungerS = 0
+      else p.hungerS += 180
+    })
+    pushLog(state, fed > 0 ? '干粮只够一部分人。' : '干粮见底了。')
   }
 }
 
@@ -288,11 +305,12 @@ function processAutoTravel(state) {
 
 /** 每 5 秒执行一次的确定性结算，数值框架不变。 */
 function settle(state) {
+  // 顺序有依赖：先结算饥饿，再结算进食（否则刚吃饱的居民会被上一步的饥饿判走）
   processResidents(state)
+  processEating(state)
   processLamp(state)
   processVisitor(state)
   processJobs(state)
-  processEating(state)
   processTraps(state)
   processStoves(state)
   processRaid(state)
@@ -318,6 +336,24 @@ export function advanceSecond(state) {
 /** 兼容既有调用：一次 tick 推进 5 秒。 */
 export function tick(state) {
   for (let i = 0; i < 5; i++) advanceSecond(state)
+}
+
+/**
+ * 现实时间走过一秒：按倍速推进对应数量的游戏秒。
+ * 2 倍速每秒推进 2 个游戏秒，所有依赖 t 的冷却/产出/事件按比例加速，
+ * 但 CFG 里的数值规则一条不改。小游戏或结局期间 advanceSecond 自行返回。
+ */
+export function advanceRealSecond(state) {
+  const steps = state.speed === 2 ? 2 : 1
+  for (let i = 0; i < steps; i++) advanceSecond(state)
+}
+
+/** 切换倍速：仅接受 1 / 2，返回是否发生变化 */
+export function setSpeed(state, speed) {
+  if (speed !== 1 && speed !== 2) return false
+  if (state.speed === speed) return false
+  state.speed = speed
+  return true
 }
 
 export function performAction(state, key) {
@@ -428,6 +464,14 @@ export function craft(state, key) {
     state.hp = Math.min(state.hp, hpMax(state))
   }
   pushLog(state, `做成了一件${CFG.crafts[key].name}。`)
+  // 剑解锁的瞬间接入火柴人射击玩法（仅首次，且当前无其他任务）
+  if (key === 'sword' && !state.flags.sword) {
+    state.flags.sword = true
+    if (!state.mission && !state.combat && !state.ending) {
+      state.mission = buildMission('shooter', { targets: 5, level: 4 })
+      pushLog(state, '剑身出鞘的声音惊动了远处的东西。')
+    }
+  }
   return true
 }
 
@@ -464,11 +508,16 @@ export function eventOption(state, index) {
       state.event.rainUntil = state.t + 300
       lines.push('陷阱会多产一些。灯烧得也快了。')
       break
-    case 'merchant':
-      if (index === 0 && canAfford(state, { stone: 10 })) { state.res.stone -= 10; gainRes(state, 'iron', 4); lines.push('他递过四块铁料。') }
-      else if (index === 1 && canAfford(state, { food: 10 })) { state.res.food -= 10; gainRes(state, 'fiber', 6); lines.push('他递过六束纤维。') }
-      else lines.push('他收回了手。')
+    case 'merchant': {
+      const offer = CFG.merchant.offers[index]
+      if (offer && canAfford(state, offer.cost)) {
+        // 保持原结算语义：直接扣减、直接累加，不经过库存上限截断
+        for (const [k, v] of Object.entries(offer.cost)) state.res[k] -= v
+        for (const [k, v] of Object.entries(offer.gain)) state.res[k] += v
+        lines.push(offer.reply)
+      } else lines.push('他收回了手。')
       break
+    }
     case 'whisper':
       lines.push(randomWhisper(state))
       break
@@ -514,6 +563,14 @@ export function eventOption(state, index) {
   return true
 }
 
+/** 关掉事件弹窗：只收起，不领奖也不受罚，保持账本原样 */
+export function dismissEvent(state) {
+  if (!state.event.current) return false
+  state.event.current = null
+  pushLog(state, '你没有回答。对方走开了。')
+  return true
+}
+
 /**
  * 小游戏结束：把结果回写进主游戏的资源账本。
  * 这是「有机结合」的唯一回写口——四个小游戏共用，按 kind 分派。
@@ -527,6 +584,9 @@ export function finishMission(state, progress = {}) {
   }
   if (m.kind === 'expedition') return settleExpeditionMission(state, progress)
   if (m.kind === 'finale') return settleFinaleMission(state, progress)
+  if (m.kind === 'tunnel') return settleTunnelMission(state, progress)
+  if (m.kind === 'shooter') return settleShooterMission(state, progress)
+  if (m.kind === 'planet') return settlePlanetMission(state, progress)
   if (m.kind === 'raid') {
     state.mission = null
     resolveRaid(state, {
@@ -550,6 +610,7 @@ export function dispatch(state, action, payload) {
   if (action === 'craft') return craft(state, payload)
   if (action === 'job') return assignJob(state, payload.id, payload.job)
   if (action === 'event') return eventOption(state, payload)
+  if (action === 'dismissEvent') return dismissEvent(state)
   if (action === 'move') return move(state, payload)
   if (action === 'return') return returnHome(state)
   if (action === 'stop') return stopTravel(state)
@@ -562,6 +623,8 @@ export function dispatch(state, action, payload) {
   if (action === 'ending') return chooseEnding(state, payload)
   if (action === 'tank') return startTankExpedition(state)
   if (action === 'finale') return startFinaleMission(state)
+  if (action === 'tunnel') return startTunnel(state)
+  if (action === 'planet') return startPlanetMission(state)
   if (action === 'mission') return finishMission(state, payload)
   return false
 }

@@ -33,6 +33,43 @@
     send('end', payload);
   }
 
+  // ---------- 阶段一·射击：剑类武器解锁 ----------
+  function bootShooter() {
+    var target = Math.max(1, num('targets', 5));
+    var level = Math.max(1, num('level', 4));
+    var proto = SK.Modes.Shooter.prototype;
+
+    // 包装 finish：把击倒数与胜负回写主游戏
+    var originalFinish = proto.finish;
+    proto.finish = function (win, reason, winnerIndex) {
+      var kills = (this.players && this.players[0] && this.players[0].kills) || 0;
+      end({ kills: kills, win: !!win, targets: target });
+      return originalFinish.apply(this, arguments);
+    };
+
+    SK.App.startShooter({ players: 1, style: 'solo', level: level, killTarget: target });
+
+    // killTarget 由 opt 传入可能不生效（构造里固定 5），开局后按参数覆盖
+    setTimeout(function () {
+      var scene = SK.Core.Loop && SK.Core.Loop.top();
+      if (scene && scene.killTarget != null) scene.killTarget = target;
+    }, 200);
+
+    send('ready', { mode: 'shooter', targets: target });
+
+    setInterval(function () {
+      if (ended) return;
+      var scene = SK.Core.Loop && SK.Core.Loop.top();
+      if (!scene || !scene.players || !scene.players[0]) return;
+      var kills = scene.players[0].kills || 0;
+      send('progress', { kills: kills, targets: target });
+      // 达标即收兵，不必等 mode 自身的收尾
+      if (kills >= target && scene.state !== 'over') {
+        end({ kills: kills, win: true, targets: target });
+      }
+    }, 300);
+  }
+
   // ---------- 阶段一：它挡在面前（拳击） ----------
   function bootBoxing() {
     var level = Math.max(1, Math.min(100, num('level', 3)));
@@ -203,7 +240,10 @@
   window.addEventListener('load', function () {
     setTimeout(function () {
       try {
-        if (STAGE === 1 && window.SK && SK.App && SK.Modes && SK.Modes.Boxing) return bootBoxing();
+        if (STAGE === 1 && window.SK && SK.App && SK.Modes && SK.Modes.Shooter) {
+          if (params.get('mode') === 'shooter') return bootShooter();
+          return bootBoxing();
+        }
         if (STAGE === 2 && window.TD && window.__td) return bootTowerDefense();
         if (STAGE === 3) return bootTank();
         if (STAGE === 4 && window.Voxel && Voxel.UI && Voxel.UI.prototype.updateHud) return bootVoxel();
