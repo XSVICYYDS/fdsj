@@ -52,6 +52,35 @@ if (iconTags.length) {
   html = html.replace('</head>', `${iconTags.join('\n  ')}\n</head>`)
 }
 
+// ---- 媒体内联：file:// 下无法加载相对路径，音频/视频全部转 data URI ----
+// 内置 4 首曲子已按 64kbps 单声道压缩；视频压到 720p 低码率，避免单文件版过大。
+const mediaMap = [
+  ['./audio/spring.mp3', 'audio/spring.mp3', 'audio/mpeg'],
+  ['./audio/drone.mp3', 'audio/drone.mp3', 'audio/mpeg'],
+  ['./audio/piano.mp3', 'audio/piano.mp3', 'audio/mpeg'],
+  ['./audio/beginning.mp3', 'audio/beginning.mp3', 'audio/mpeg'],
+  ['./video/intro.mp4', 'video/intro.mp4', 'video/mp4']
+]
+let added = 0
+for (const [ref, file, mime] of mediaMap) {
+  const p = path.join(dist, file)
+  if (!fs.existsSync(p)) { console.warn(`[standalone] 缺少媒体 ${file}`); continue }
+  const uri = b64(p, mime)
+  const before = html.length
+  // 替换 HTML 标签里的 src
+  html = html.split(`src="${ref}"`).join(`src="${uri}"`)
+  // 不替换 JS 里的路径字面量：运行时 Audio 从 HTML 预置的 <audio> 元素读 src，
+  // Video 从 index.html 的 <video> 元素读 src，避免同一媒体在 JS 里重复内联。
+  added += html.length - before
+}
+console.log(`[standalone] 媒体已内联，增加 ${(added / 1024).toFixed(0)} KB`)
+
+// 兼容旧存档：残留的 ./bgm.mp3 引用一并内联
+const bgmPath = path.join(dist, 'bgm.mp3')
+if (fs.existsSync(bgmPath) && html.includes('./bgm.mp3')) {
+  html = html.split('./bgm.mp3').join(b64(bgmPath, 'audio/mpeg'))
+}
+
 const outPath = path.join(root, '方的世界-单文件版.html')
 fs.writeFileSync(outPath, html, 'utf8')
 console.log(`[standalone] ${path.relative(root, outPath)} (${(fs.statSync(outPath).size / 1024).toFixed(1)} KB)`)

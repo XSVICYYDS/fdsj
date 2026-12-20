@@ -324,6 +324,32 @@ export function returnHome(state) {
   return true
 }
 
+/**
+ * 一键前往指定坐标（辅助功能）：只写入 autoPath，交由既有 processAutoTravel 逐步消费。
+ * 走完全相同的格子、耗相同的干粮、触发相同的 POI/事件/战斗，仅省去手动连点；
+ * 返回的路径受裁剪半径约束，超出范围的目标直接拒绝。
+ */
+export function travelTo(state, tx, ty) {
+  if (!state.flags.stake || state.combat || state.event.current || state.ending || state.mission) return false
+  const tr = state.travel
+  const gx = Math.round(Number(tx))
+  const gy = Math.round(Number(ty))
+  if (!Number.isFinite(gx) || !Number.isFinite(gy)) return false
+  if (tr.x === gx && tr.y === gy) return false
+  if (dist(gx, gy) > rectRadius(state)) return false
+  const path = []
+  let x = tr.x
+  let y = tr.y
+  while (x < gx) { path.push('E'); x++ }
+  while (x > gx) { path.push('W'); x-- }
+  while (y < gy) { path.push('S'); y++ }
+  while (y > gy) { path.push('N'); y-- }
+  tr.autoPath = path
+  tr.autoTimer = 0
+  pushLog(state, `你朝 (${gx},${gy}) 走去。`)
+  return true
+}
+
 export function stopTravel(state) {
   const tr = state.travel
   if (!tr.autoPath.length) return false

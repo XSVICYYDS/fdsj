@@ -2,6 +2,8 @@ import { CFG } from './config.js'
 import { OPENING } from './content.js'
 
 export const SAVE_KEY = 'fang-world-save-v1'
+/** 「从头开始」自动备份用的独立槽位，不覆盖主存档 */
+export const BACKUP_KEY = 'fang-world-save-backup-v1'
 export const RES_KEYS = ['fuel', 'wood', 'stone', 'iron', 'fiber', 'raw', 'food']
 export const BAG_KEYS = [...RES_KEYS, 'frag', 'core']
 
@@ -13,11 +15,18 @@ export function createInitialState() {
     v: 1,
     t: 0,
     speed: 1,   // 游戏倍速：1 或 2；只影响时间推进快慢，不改变任何数值规则
-    // 自动化操作：独立按键 + 全局开关。按键触发与手动点击走同一 dispatch 路径。
+    // 自动化操作：全局开关 + 按键（手动快捷键）+ 循环动作勾选。
+    // 三条路径（按键、自动循环、手动点击）都走同一个 performAction，冷却与数值完全一致。
     auto: {
       enabled: false,
-      keys: { listen: 'KeyL', gather: 'KeyG', scavenge: 'KeyX' }
+      keys: { listen: 'KeyL', gather: 'KeyG', scavenge: 'KeyX' },
+      // 自动循环勾选的"天赋点"：拾掇/倾听/采集在冷却归零后自动再次点击，形成无限循环；
+      // 添柴仅在有守夜人且灯膛余量降到阈值时触发。
+      actions: { scavenge: true, listen: true, gather: false, feed: true },
+      feedThreshold: CFG.auto.feedThreshold
     },
+    // 辅助模式渐弱：默认开；uses 记录一键前往次数，fade 显式设为 false 才关闭（恒为精确档）
+    assist: { uses: 0, fade: true },
     seed: 20261129,
     started: false,
     ending: null,
@@ -55,7 +64,11 @@ export function createInitialState() {
     acc: { lamp: 0, job: 0, eat: 0, trap: 0, stove: 0, dark: 0, visitor: 0, ironFrac: 0, settle: 0 },
     raid: { nextAtS: 0, count: 0 },
     event: {
-      nextAtS: 180 + Math.floor(Math.random() * 180),
+      // 分级触发计时器：小型 4h、中型 6h、大型 12h（游戏内时间）。
+      // nextAtS 即小型档计时器，沿用旧字段保证旧读档/测试语义不变。
+      nextAtS: 4 * 60,
+      nextMediumAtS: 6 * 60,
+      nextLargeAtS: 12 * 60,
       kindness: 0,
       rewardGiven: false,
       omen: 0,
@@ -112,8 +125,15 @@ function migrate(saved) {
   }
   // 倍速非法值（旧档无此字段或手工篡改）回落到 1，避免推进 0 步或加速异常
   const speed = saved.speed === 2 ? 2 : 1
+  // 分级事件计时器：旧档只有 nextAtS，中/大型档缺失时按当前时间顺延一个周期，
+  // 避免读档瞬间三个档位同时到点连弹三个事件。
+  const event = { ...(saved.event || {}) }
+  const t = Number.isFinite(saved.t) ? saved.t : 0
+  if (!Number.isFinite(event.nextAtS)) event.nextAtS = t + 4 * 60
+  if (!Number.isFinite(event.nextMediumAtS)) event.nextMediumAtS = t + 6 * 60
+  if (!Number.isFinite(event.nextLargeAtS)) event.nextLargeAtS = t + 12 * 60
   // 日志顺序在旧版是倒序（pushLog 曾用 unshift），无法判定版本，保持原样交给调用方
-  return { ...saved, cd, speed }
+  return { ...saved, cd, speed, event }
 }
 
 export function saveGame(state) {
@@ -148,7 +168,14 @@ export function normalizeSave(savedRaw) {
     inventory: { ...base.inventory, ...saved.inventory },
     stats: { ...base.stats, ...saved.stats },
     travel: { ...base.travel, ...saved.travel, bag: { ...base.travel.bag, ...saved.travel?.bag } },
-    auto: { ...base.auto, ...saved.auto, keys: { ...base.auto.keys, ...saved.auto?.keys } },
+    auto: {
+      ...base.auto, ...saved.auto,
+      keys: { ...base.auto.keys, ...saved.auto?.keys },
+      actions: { ...base.auto.actions, ...saved.auto?.actions },
+      feedThreshold: Number.isFinite(saved.auto?.feedThreshold) ? saved.auto.feedThreshold : base.auto.feedThreshold
+    },
+    // 渐弱默认开：只有显式 false 才是关闭，旧档缺省/null 一律按开处理
+    assist: { ...base.assist, ...saved.assist, fade: saved.assist?.fade !== false },
     people: Array.isArray(saved.people) ? saved.people : base.people,
     frags: Array.isArray(saved.frags) ? saved.frags : base.frags,
     pixels: Array.isArray(saved.pixels) ? saved.pixels : base.pixels,
@@ -185,6 +212,44 @@ export function importSave(text) {
 export function clearSave() {
   try {
     localStorage.removeItem(SAVE_KEY)
+  } catch (e) {
+    /* ignore */
+  }
+}
+
+/** 从头开始前的自动备份：只在已有进度时写入，返回是否写入成功 */
+export function backupSave(state) {
+  try {
+    if (!state || !state.started) return false
+    localStorage.setItem(BACKUP_KEY, JSON.stringify(state))
+    return true
+  } catch (e) {
+    return false
+  }
+}
+
+/** 读取自动备份，结构与主存档走同一套归一化 */
+export function loadBackup() {
+  try {
+    const raw = localStorage.getItem(BACKUP_KEY)
+    if (!raw) return null
+    return normalizeSave(JSON.parse(raw))
+  } catch (e) {
+    return null
+  }
+}
+
+export function hasBackup() {
+  try {
+    return !!localStorage.getItem(BACKUP_KEY)
+  } catch (e) {
+    return false
+  }
+}
+
+export function clearBackup() {
+  try {
+    localStorage.removeItem(BACKUP_KEY)
   } catch (e) {
     /* ignore */
   }
@@ -248,6 +313,14 @@ export function gainRes(state, key, amount) {
 
 export function canAfford(state, cost) {
   return Object.entries(cost).every(([k, v]) => state.res[k] >= v)
+}
+
+/**
+ * 建筑列表可见性：买不起的隐藏；但一旦拥有过（或已建满），即使当下买不起也保留，
+ * 让玩家能看到已建建筑的后续升级。纯只读，不改任何资源与成本。
+ */
+export function buildingVisible(state, key, cost) {
+  return (state.buildings?.[key] || 0) > 0 || canAfford(state, cost)
 }
 
 export function pay(state, cost) {
@@ -355,4 +428,23 @@ export function setAutoEnabled(state, enabled) {
   if (!state.auto) state.auto = { enabled: false, keys: {} }
   state.auto.enabled = !!enabled
   return state.auto.enabled
+}
+
+/** 切换某个自动循环动作（拾掇/倾听/采集/添柴）的勾选 */
+export const AUTO_LOOP_ACTIONS = ['scavenge', 'listen', 'gather', 'feed']
+export function toggleAutoAction(state, key) {
+  if (!AUTO_LOOP_ACTIONS.includes(key)) return false
+  if (!state.auto) state.auto = { enabled: false, keys: {} }
+  if (!state.auto.actions) state.auto.actions = { scavenge: true, listen: true, gather: false, feed: true }
+  state.auto.actions[key] = !state.auto.actions[key]
+  return state.auto.actions[key]
+}
+
+/** 设置自动添柴的灯膛阈值（1..灯膛上限），返回是否发生变化 */
+export function setAutoFeedThreshold(state, value) {
+  if (!state.auto) state.auto = { enabled: false, keys: {} }
+  const n = Math.max(1, Math.min(state.chamberCapBase || CFG.lamp.chamberCap, Math.round(Number(value) || 0)))
+  if (state.auto.feedThreshold === n) return false
+  state.auto.feedThreshold = n
+  return true
 }

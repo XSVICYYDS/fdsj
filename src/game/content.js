@@ -86,20 +86,22 @@ export const SHIP_LINES = [
   '你按下唯一的圆按钮。灰原在脚下缩成一小块。'
 ]
 
+// size：事件规模，与 CFG.event 的 4/6/12 小时分级触发对应（small/medium/large）。
+// 只标注归属，不改任何事件的文案、选项与结算数值。
 export const EVENTS = [
-  { id: 'beggar', name: '乞者', w: 8, text: '一个乞者站在界桩外。他不说话，只伸出手。', options: ['给干粮5', '拒绝'] },
-  { id: 'stray', name: '迷途者', w: 6, text: '一个迷途者问路。他的眼睛不看方向，只看格子。', options: ['收留', '指路'] },
-  { id: 'omen', name: '削蚀前兆', w: 5, text: '阴影在安全区边缘排成了一行。整齐的行列。' },
-  { id: 'rain', name: '雨', w: 6, text: '雨落下来。每一滴都落在格子的交点上。' },
-  { id: 'merchant', name: '哑商', w: 4, text: '哑商摆开他的货。他比划着，等你选。', options: [...CFG.merchant.offers.map((o) => o.label), CFG.merchant.leave] },
-  { id: 'whisper', name: '低语', w: 5, text: null },
-  { id: 'drawing', name: '孩童的画', w: 2, once: true, text: '有人在墙上留了一幅画。画上是圆的东西。' },
-  { id: 'sick', name: '病', w: 4, minPop: 6, text: '一个居民病倒了。他咳出的声音是方的。', options: ['给汤药', '不给'] },
-  { id: 'wind', name: '空位的风', w: 3, text: '风从空位吹进来，卷走了一些柴。' },
-  { id: 'knock', name: '敲门', w: 2, once: true, minT: 5400, text: '有人敲门。敲了四下。', options: ['开门', '不开'] },
-  { id: 'notice', name: '规整通告', w: 3, needStake: true, text: null },
-  { id: 'wick', name: '旧灯芯', w: 1, once: true, text: '灰里埋着一截旧灯芯。它还没有变方。' },
-  { id: 'reward', name: '回报', w: 0, hidden: true, text: '门口放着一捆干粮。没有脚印。' }
+  { id: 'beggar', name: '乞者', size: 'medium', w: 8, text: '一个乞者站在界桩外。他不说话，只伸出手。', options: ['给干粮5', '拒绝'] },
+  { id: 'stray', name: '迷途者', size: 'medium', w: 6, text: '一个迷途者问路。他的眼睛不看方向，只看格子。', options: ['收留', '指路'] },
+  { id: 'omen', name: '削蚀前兆', size: 'medium', w: 5, text: '阴影在安全区边缘排成了一行。整齐的行列。' },
+  { id: 'rain', name: '雨', size: 'small', w: 6, text: '雨落下来。每一滴都落在格子的交点上。' },
+  { id: 'merchant', name: '哑商', size: 'large', w: 4, text: '哑商摆开他的货。他比划着，等你选。', options: [...CFG.merchant.offers.map((o) => o.label), CFG.merchant.leave] },
+  { id: 'whisper', name: '低语', size: 'small', w: 5, text: null },
+  { id: 'drawing', name: '孩童的画', size: 'medium', w: 2, once: true, text: '有人在墙上留了一幅画。画上是圆的东西。' },
+  { id: 'sick', name: '病', size: 'medium', w: 4, minPop: 6, text: '一个居民病倒了。他咳出的声音是方的。', options: ['给汤药', '不给'] },
+  { id: 'wind', name: '空位的风', size: 'small', w: 3, text: '风从空位吹进来，卷走了一些柴。' },
+  { id: 'knock', name: '敲门', size: 'medium', w: 2, once: true, minT: 5400, text: '有人敲门。敲了四下。', options: ['开门', '不开'] },
+  { id: 'notice', name: '规整通告', size: 'small', w: 3, needStake: true, text: null },
+  { id: 'wick', name: '旧灯芯', size: 'large', w: 1, once: true, text: '灰里埋着一截旧灯芯。它还没有变方。' },
+  { id: 'reward', name: '回报', size: 'large', w: 0, hidden: true, text: '门口放着一捆干粮。没有脚印。' }
 ]
 
 export const MARK_LINES = {

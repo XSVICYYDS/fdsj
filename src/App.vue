@@ -6,11 +6,25 @@ import { ENDINGS, EVENTS, JOB_NAMES, RES_NAMES, POIS, FRAGMENTS, OPENING } from 
 import {
   createInitialState, loadGame, saveGame, clearSave, RES_KEYS, BAG_KEYS, resourceCap, buildingCost,
   lampState, housingCap, jobAvailable, effectiveWorkers, rectRadius, carryCap, bagWeight,
-  markLine, playerAttack, hpMax, defense, dispatch, advanceRealSecond, setSpeed, canAfford,
+  markLine, playerAttack, hpMax, defense, dispatch, advanceRealSecond, setSpeed, canAfford, buildingVisible,
   missionOutcomeText, dayInfo, autoActionForCode, setAutoEnabled, AUTO_ACTION_NAMES,
-  exportSave, importSave, dismissEvent, phase
+  toggleAutoAction, setAutoFeedThreshold, AUTO_LOOP_ACTIONS,
+  exportSave, importSave, dismissEvent, phase,
+  backupSave, loadBackup, hasBackup, clearBackup
 } from './game/index.js'
 import { MISSION_TITLE } from './game/mission.js'
+import { SOUND_LEVELS, loadSoundPrefs, saveSoundPrefs, getSound } from './game/sound.js'
+import { MUSIC_LEVELS, TRACKS, loadMusicPrefs, saveMusicPrefs, getMusic, recommendTrack } from './game/music.js'
+import { assistStrength, assistLevelName, assistCost, canUseAssist, consumeAssist, softenHint } from './game/index.js'
+import { guidePlan, guidePlaces, nextHint, guideSummary } from './game/guide.js'
+
+// 音效：偏好独立存储，不进入游戏存档；所有声音实时合成，无外部资源
+const sound = getSound()
+const soundPrefs = ref(loadSoundPrefs())
+const playSfx = (name) => sound.play(name)
+// 背景音乐：独立 <audio> 元素，首次用户手势后循环播放
+const music = getMusic()
+const musicPrefs = ref(loadMusicPrefs())
 
 // 记下首次读档结果：没有存档说明是新档，需要先播 A01 开场动画
 const bootSave = loadGame()
@@ -19,6 +33,11 @@ const tab = ref('room')
 const travelOpen = ref(s.travel.x !== 0 || s.travel.y !== 0 || s.travel.autoPath.length > 0)
 let timer = null
 let lastSavedAt = 0
+// 自动存档独立基准：只按游戏时间每 4 小时推进一次，不受手动操作 saveGame 干扰。
+// 从当前游戏时间顺延一个完整间隔作为首个存档点，避免读档瞬间立刻存档。
+let nextAutoSaveAt = s.t + CFG.save.intervalS
+/** 载入/重开/新开局后，把自动存档基准重置到当前时间之后一个完整间隔 */
+function resetAutoSave() { nextAutoSaveAt = s.t + CFG.save.intervalS }
 // 日志在状态里按时间正序存放，界面只取最近 4 行
 const LOG_TAIL = 4
 
@@ -37,6 +56,11 @@ function toggleSpeed() {
   if (setSpeed(s, s.speed === 1 ? 2 : 1)) {
     saveGame(s)
     lastSavedAt = s.t
+    // 倍速只影响时间推进，给一个瞬时文字反馈让变化可感知
+    autoFlash.value = '时间 ' + s.speed + '×'
+    if (autoFlashTimer) clearTimeout(autoFlashTimer)
+    autoFlashTimer = setTimeout(() => { autoFlash.value = '' }, 1200)
+    playSfx('tap')
   }
 }
 const radiusText = computed(() => `裁剪半径 ${rectRadius(s)}`)
@@ -77,8 +101,9 @@ const buildings = computed(() => buildingKeys.value.map((key) => {
   const cost = buildingCost(s, key)
   const costText = Object.entries(cost).map(([k, v]) => `${RES_NAMES[k]}${v}`).join(' + ')
   return { key, name: def.name, count: s.buildings[key], max: def.max, costText,
-    full: s.buildings[key] >= def.max, afford: canAfford(s, cost), lack: shortage(cost) }
-}))
+    full: s.buildings[key] >= def.max, afford: canAfford(s, cost), lack: shortage(cost),
+    visible: buildingVisible(s, key, cost) }
+}).filter((b) => b.visible))
 const craftKeys = Object.keys(CFG.crafts)
 const crafts = computed(() => craftKeys.map((key) => {
   const c = CFG.crafts[key]
@@ -167,15 +192,16 @@ const jobRows = computed(() => availableJobs.value.map((key) => {
   }
 }))
 
-// 动态叙事：只读取状态，不改变任何资源或时间
+// 动态叙事：只读取状态，不改变任何资源或时间。
+// 「房间很方 / 不记得别的形状」不再常驻，只在左侧滚动日志里随观察式文案滚动出现（见 OPENING）。
 const narrativeLines = computed(() => {
   if (s.combat) return ['有东西挡在面前。', '它的影子是方的。', '你没有退路。']
   if (atWall.value) return ['墙的另一面没有声音。', '墙上有一处未完成的轮廓。', '它缺一扇门。']
   if (inField.value) return ['灰原没有边。', '脚下是方格。', '你数了数，还是四块。']
   if (s.chamber === 0) return ['灯熄了。', '房间很冷。', '黑暗也是方的。']
-  if (s.people.length === 1 && s.flags.visitor) return ['灯冒出火苗。', '房间很方。', '来访者把柴堆垒好。它没有说话。']
-  if (s.people.length > 0) return ['灯冒出火苗。', '房间里有人走动。', '他们不说话。']
-  return ['灯冒出火苗。', '房间很方。', '你不记得别的形状。']
+  if (s.people.length === 1 && s.flags.visitor) return ['灯苗立着。', '来访者把柴堆垒好。它没有说话。']
+  if (s.people.length > 0) return ['灯苗立着。', '房间里有人走动。', '他们不说话。']
+  return ['灯苗立着。']
 })
 const recentLog = computed(() => s.log.slice(-LOG_TAIL).reverse())
 
@@ -239,8 +265,9 @@ watch(() => s.travel.visited.slice(), (cur, prev) => {
   poiFlashTimer = setTimeout(() => { poiFlash.on = false; poiFlashTimer = null }, 350)
 })
 
-// 动态提示：按紧急程度给出下一步该做什么的文字引导
-// 观察式短句：不写“请/需要/去……”，只描述状态，保持《小黑屋》的留白
+// 下一步提示：主界面与指引面板共用同一条，避免两处说法不一致。
+// 先让战斗、事件、赶路、灯熄等即时状态优先，其余交给通关指引的下一项。
+const guideHint = computed(() => nextHint(s))
 const hintText = computed(() => {
   if (s.combat) return '它挡在面前。'
   if (currentEvent.value) return '有人在等一个回答。'
@@ -249,19 +276,27 @@ const hintText = computed(() => {
   if (s.chamber === 0) return '灯熄了。房间很冷。'
   if (s.chamber < CFG.lamp.brightMin) return '灯焰很低。'
   if (s.res.fuel === 0) return '柴薪空了。'
-  if (!s.flags.visitor) return '灯还亮着。'
-  if (s.people.length > 0 && s.res.food === 0 && s.buildings.stove === 0) return '有人饿了。'
-  if (!s.flags.stake) return '墙外还没有方向。'
-  if (s.pixels.length > 0 && s.pixels.length < CFG.discovery.pixelTotal) return '颜色还差几块。'
-  if (s.frags.length < 6) return '残片还在灰原上。'
-  if (s.flags.alienShip && !s.flags.planet3d) return '飞船在等一个回答。'
-  return '边缘在四十步之外。'
+  return guideHint.value
 })
 const savedText = computed(() => lastSavedAt ? `已存档 · 第 ${Math.floor(lastSavedAt / 60) + 1} 分钟` : '未存档')
 // A17 存档刻痕：每次落盘自增，用 key 重挂 2px 短竖线重播 0.3s 动画
 const saveTick = ref(0)
 
+// 动作语义音：只映射表现，不参与 dispatch 判定，也不触碰任何数值。
+// 'mission' 由 onMissionFinish 按胜负分别播放，此处跳过，避免一次结算发两次声。
+const ACTION_SFX = {
+  start: 'fire', feed: 'fire',
+  gather: 'gather', listen: 'tap', scavenge: 'wood', whittle: 'wood',
+  build: 'build', craft: 'craft',
+  event: 'trade', dismissEvent: 'tap',
+  move: 'tap', fast: 'tap', return: 'tap', stop: 'tap',
+  outpost: 'build', drop: 'tap', unload: 'tap', gate: 'build',
+  job: 'tap', combat: 'tap', ending: 'ending',
+  tank: 'mission', finale: 'mission', tunnel: 'mission', planet: 'mission'
+}
 function act(action, payload) {
+  music.start()   // 首次手势解锁背景音乐；重复调用安全
+  if (action !== 'mission') playSfx(ACTION_SFX[action] || 'tap')
   dispatch(s, action, payload)
   saveGame(s)
   lastSavedAt = s.t
@@ -287,9 +322,10 @@ function restart() {
   tab.value = 'room'
   travelOpen.value = false
   lastSavedAt = 0
+  resetAutoSave()
   resetOverlays()
-  // 重开等同新档，再播一次开场动画
-  playIntro()
+  // 重开等同新档，回到欢迎主页，由玩家重新选择开始方式
+  showWelcome()
 }
 // 键盘操作：自动化按键（任意页签） + 方向键出行（仅出行页）。
 // 两者与手动点击走同一条 dispatch 路径，冷却与灯态判定完全一致。
@@ -326,20 +362,217 @@ function toggleAuto() {
     autoFlashTimer = setTimeout(() => { autoFlash.value = '' }, 1200)
   }
 }
+// 自动循环勾选与添柴阈值：只写 auto 偏好，数值仍走 performAction
+const AUTO_LOOP_LABEL = { scavenge: '拾掇', listen: '倾听', gather: '采集', feed: '添柴' }
+function onToggleAutoAction(a) {
+  toggleAutoAction(s, a)
+  saveGame(s)
+  playSfx('tap')
+}
+function onSetFeedThreshold(n) {
+  setAutoFeedThreshold(s, n)
+  saveGame(s)
+  playSfx('tap')
+}
+
+// ---- 开场场景编排 ----
+// 顺序：欢迎页 → （点开始）→ 视频 → 方格场景 → 游戏主界面。
+// scene 是唯一真相源：welcome / video / grid / game。
+// 主页同时是「暂停游戏并回到主页」的目标，非 game 场景时游戏计时冻结。
+const scene = ref('welcome')
+// 在进入游戏前暂存玩家选好的辅助偏好，等 grid 结束真正开始时再落到状态
+const pendingAssist = ref(null)
+const welcomeOpen = computed(() => scene.value === 'welcome')
+const assistChoice = ref(false)   // 「我第一次玩」展开的辅助模式选择
+const welcomeMsg = ref('')
+function showWelcome() {
+  scene.value = 'welcome'
+  assistChoice.value = false
+}
+/** 玩过小黑屋：直接开始（辅助渐弱默认开），进入视频 → 方格 → 游戏 */
+function startAsVeteran() {
+  pendingAssist.value = true
+  beginIntroSequence()
+}
+/** 我第一次玩：展开辅助模式选择 */
+function chooseFirstTimer() {
+  assistChoice.value = true
+}
+/** 确认开始：记住辅助偏好，再进入视频 → 方格 → 游戏 */
+function startAsNewbie(useAssist) {
+  pendingAssist.value = !!useAssist
+  beginIntroSequence()
+}
+/** 继续上次进度：恢复字标过场动画，播完再进入游戏 */
+function resumeGame() {
+  if (reducedMotion()) { scene.value = 'game'; return }
+  playTitleFx(() => { scene.value = 'game' })
+}
+/** 暂停游戏并回到主页：冻结计时，保留进度，随时可继续 */
+function pauseToHome() {
+  saveGame(s)
+  lastSavedAt = s.t
+  saveTick.value += 1
+  settingsOpen.value = false
+  guideOpen.value = false
+  showWelcome()
+}
 
 // ---- 设置面板与存档导入导出 ----
 const settingsOpen = ref(false)
 const settingsMsg = ref('')
 const fileInput = ref(null)
+// 通关指引：只读游戏状态，提供目标追踪、地点图鉴与一键前往
+const guideOpen = ref(false)
+const placeFilter = ref('all')
+const PLACE_FILTERS = [
+  { key: 'all', label: '全部' },
+  { key: 'todo', label: '未去' },
+  { key: '残片', label: '残片' },
+  { key: '核心', label: '核心' },
+  { key: '物资', label: '物资' },
+  { key: '颜色', label: '颜色' }
+]
+const plan = computed(() => guidePlan(s))
+const places = computed(() => guidePlaces(s))
+// 默认只展示下一项；地点图鉴收在二级视图里，需要时再展开。
+const guideView = ref('next')
+const summaryText = computed(() => guideSummary(s, plan.value))
+const filteredPlaces = computed(() => {
+  if (placeFilter.value === 'todo') return places.value.filter((p) => !p.visited && !p.obtained)
+  if (placeFilter.value === 'all') return places.value
+  return places.value.filter((p) => p.kind === placeFilter.value)
+})
+// 辅助渐弱：按当前强度改写地点坐标显示与详情提示
+const displayPlaces = computed(() => filteredPlaces.value.map((p) => ({
+  ...p,
+  shown: assistLevel.value >= 2 ? `(${p.x},${p.y})` : assistLevel.value === 1 ? `约${dist(p.x, p.y)}步外` : (p.x > 0 ? '东' : p.x < 0 ? '西' : p.y > 0 ? '南' : p.y < 0 ? '北' : '此处'),
+  softDetail: softenHint(p.detail, p.x, p.y, assistLevel.value),
+  canGo: assistReady.value
+})))
+function openGuide() {
+  settingsOpen.value = false
+  guideView.value = 'next'
+  guideOpen.value = true
+}
+function closeGuide() { guideOpen.value = false }
+/** 一键前往：切到出行页并写入 autoPath；走格子、耗粮、遇事件全部沿用原规则 */
+function gotoPlace(p) {
+  // 辅助渐弱：强度为 0 时不再提供一键前往；否则付出纤维后寻路。
+  if (!canUseAssist(s)) {
+    settingsMsg.value = assistLevel.value === 0
+      ? '辅助已衰减到极简：只能靠方向自己找了。'
+      : '纤维不够，付不起这次指路的代价。'
+    return
+  }
+  consumeAssist(s)
+  saveGame(s)
+  closeGuide()
+  tab.value = 'travel'
+  travelOpen.value = true
+  act('goto', { x: p.x, y: p.y })
+}
 function openSettings() {
+  guideOpen.value = false
   settingsMsg.value = ''
   settingsOpen.value = true
 }
 function closeSettings() {
   settingsOpen.value = false
 }
+
+// ---- 音效偏好：与游戏存档完全隔离，开关/音量即时生效 ----
+function toggleSound() {
+  const next = { ...soundPrefs.value, enabled: !soundPrefs.value.enabled }
+  soundPrefs.value = next
+  sound.setPrefs(next)
+  saveSoundPrefs(next)
+  if (next.enabled) playSfx('tap')   // 重新开启时给一声确认
+}
+function setSoundLevel(level) {
+  const next = { ...soundPrefs.value, level }
+  soundPrefs.value = next
+  sound.setPrefs(next)
+  saveSoundPrefs(next)
+  playSfx('tap')
+}
+function toggleMusic() {
+  const next = { ...musicPrefs.value, enabled: !musicPrefs.value.enabled }
+  musicPrefs.value = next
+  music.setPrefs(next)
+  saveMusicPrefs(next)
+}
+function setMusicLevel(level) {
+  const next = { ...musicPrefs.value, level }
+  musicPrefs.value = next
+  music.setPrefs(next)
+  saveMusicPrefs(next)
+  playSfx('tap')
+}
+
+// ---- 场景配乐：自动推荐或手动指定 ----
+const musicTrack = ref(null)          // 自定义文件上传控件
+const customName = ref('')
+// 当前实际播放的曲目（自动模式下由场景推导，手动模式下=偏好 track）
+const activeTrack = computed(() => {
+  if (!musicPrefs.value.auto) return musicPrefs.value.track
+  return recommendTrack({
+    ending: !!s.ending,
+    endless: !!s.endless,
+    dusk: !cal.value.daylight || lampState(s) === 'out' || lampState(s) === 'dim',
+    inField: inField.value,
+    endgame: !!s.flags.gate || !!s.flags.beast || !!s.flags.planet3d
+  })
+})
+// 场景变化时切歌（淡入淡出由 MusicEngine 处理）
+watch(activeTrack, (id) => {
+  if (id) music.switchTo(id)
+})
+
+function toggleMusicAuto() {
+  const next = { ...musicPrefs.value, auto: !musicPrefs.value.auto }
+  musicPrefs.value = next
+  saveMusicPrefs(next)
+  if (next.auto) music.switchTo(activeTrack.value)
+  playSfx('tap')
+}
+function selectTrack(id) {
+  const next = { ...musicPrefs.value, track: id, auto: false }
+  musicPrefs.value = next
+  saveMusicPrefs(next)
+  music.switchTo(id)
+  playSfx('tap')
+}
+function onCustomMusic(e) {
+  const file = e.target.files && e.target.files[0]
+  if (!file) return
+  if (music.setCustomFile(file)) {
+    customName.value = file.name
+    const next = { ...musicPrefs.value, track: 'custom', auto: false }
+    musicPrefs.value = next
+    saveMusicPrefs(next)
+    music.switchTo('custom')
+    settingsMsg.value = '已载入自定义音乐：' + file.name + '（仅本次打开有效）'
+  } else {
+    settingsMsg.value = '音乐载入失败，请换一个文件。'
+  }
+}
+
+// ---- 辅助模式渐弱：强度随使用/进度衰减，一键前往需付出纤维 ----
+const assistLevel = computed(() => assistStrength(s))
+const assistName = computed(() => assistLevelName(assistLevel.value))
+const assistPrice = computed(() => assistCost(s))
+const assistReady = computed(() => canUseAssist(s))
+function toggleAssistFade() {
+  if (!s.assist) s.assist = { uses: 0, fade: true }
+  s.assist.fade = s.assist.fade === false
+  saveGame(s)
+  playSfx('tap')
+}
 function onSettingsKeydown(e) {
-  if (e.key === 'Escape' && settingsOpen.value) closeSettings()
+  if (e.key !== 'Escape') return
+  if (settingsOpen.value) closeSettings()
+  else if (guideOpen.value) closeGuide()
 }
 // 导出：把当前状态序列化为 JSON 文件下载
 function exportJson() {
@@ -375,6 +608,7 @@ function importJson(event) {
     Object.assign(s, loaded)
     saveGame(s)
     lastSavedAt = s.t
+    resetAutoSave()
     saveTick.value += 1
     tab.value = 'room'
     travelOpen.value = s.travel.x !== 0 || s.travel.y !== 0 || s.travel.autoPath.length > 0
@@ -387,20 +621,108 @@ function importJson(event) {
   // 允许重复导入同一文件
   event.target.value = ''
 }
+// 备份槽是否存在（决定「恢复上次进度」入口是否显示）
+const backupExists = ref(hasBackup())
+
 function confirmRestart() {
+  clearBackup()
+  backupExists.value = false
   restart()
-  settingsMsg.value = '已清空存档，重新开始。'
+  closeSettings()   // 重开会播开场动画，设置面板留在上面只会挡住画面
+}
+
+// 从头开始：先把当前进度存进独立备份槽，再重开。误触可由「恢复上次进度」找回。
+function startFromBeginning() {
+  const backed = backupSave(s)
+  backupExists.value = hasBackup()
+  restart()
+  // 重开后设置面板收起，备份结果写进观察句，玩家进游戏就能看到
+  if (backed) s.log.unshift('旧的进度收进了匣子，随时能取回。')
+  closeSettings()
+}
+
+function deleteBackup() {
+  clearBackup()
+  backupExists.value = false
+  settingsMsg.value = '备份已删除。'
+}
+
+/** 恢复「从头开始」之前的进度；备份保留，可重复恢复 */
+function restoreBackup() {
+  const data = loadBackup()
+  if (!data) {
+    backupExists.value = false
+    settingsMsg.value = '没有可恢复的备份。'
+    return
+  }
+  Object.assign(s, data)
+  saveGame(s)
+  lastSavedAt = s.t
+  resetAutoSave()
+  saveTick.value += 1
+  tab.value = 'room'
+  travelOpen.value = s.travel.x !== 0 || s.travel.y !== 0 || s.travel.autoPath.length > 0
+  resetOverlays()
+  if (typeof document !== 'undefined') {
+    document.body.classList.toggle('colorful', !!(s.flags.pixelColor || s.flags.planet3d))
+  }
+  settingsMsg.value = `已恢复上次进度：第 ${Math.floor(s.t / 60) + 1} 分钟。`
 }
 // 彩色切换：像素包集满（flags.pixelColor）或星球逃离完成（flags.planet3d）。
 // 只切 body class，颜色由 CSS 变量 + transition 平滑过渡，不触碰任何资源状态。
 watch(() => [s.flags.pixelColor, s.flags.planet3d], ([pixel, planet]) => {
-  if (typeof document !== 'undefined') document.body.classList.toggle('colorful', !!(pixel || planet))
+  if (typeof document !== 'undefined') {
+    document.body.classList.toggle('colorful', !!(pixel || planet))
+    document.documentElement.classList.toggle('colorful', !!(pixel || planet))
+  }
 }, { immediate: true })
 // 战斗发生时强制切到出行页，否则战斗面板不可见
 watch(() => s.combat, (c) => { if (c) { tab.value = 'travel'; travelOpen.value = true } })
 watch(() => [s.travel.x, s.travel.y, s.travel.autoPath.length], () => {
   if (inField.value || s.travel.autoPath.length) travelOpen.value = true
 })
+// 纯 UI 控件（页签、悬浮控件、设置、过场跳过）统一由 data-sfx 触发轻点音。
+// 游戏动作按钮全部走 act()，两条路径不重叠，避免一次点击发两次声。
+function onUiClick(e) {
+  music.start()
+  const el = e.target && e.target.closest ? e.target.closest('[data-sfx]') : null
+  if (el) playSfx(el.getAttribute('data-sfx') || 'tap')
+}
+// 页面可见性：隐藏时停掉 1 秒心跳并暂停音乐，减少后台唤醒与耗电；
+// 回到前台时按真实经过时间一次性补算，游戏节奏与一直开着完全一致。
+// 补算上限 600 游戏秒（10 分钟），防止切后台过夜后一次性结算造成卡顿；
+// 超出部分按上限丢弃，与浏览器后台节流时段的处理保持一致。
+let hiddenAt = 0
+const CATCHUP_CAP_S = 600
+function onVisibility() {
+  if (typeof document === 'undefined') return
+  if (document.hidden) {
+    hiddenAt = Date.now()
+    music.pause()
+    sound.suspend()
+    return
+  }
+  music.resume()
+  sound.resume()
+  if (!hiddenAt) return
+  const elapsed = Math.floor((Date.now() - hiddenAt) / 1000)
+  hiddenAt = 0
+  if (elapsed < 2) return           // 短暂切换不补算，避免与常驻心跳重复推进
+  const steps = Math.min(elapsed, CATCHUP_CAP_S)
+  // 欢迎主页打开时游戏冻结，后台补算也跳过
+  if (scene.value !== 'game') return
+  const before = s.t
+  // 逐秒推进，保持与常驻心跳一致的结算顺序（每 5 秒一次 settle）。
+  // advanceRealSecond 内部按 speed 推进，小游戏/结局期间自行冻结。
+  for (let i = 0; i < steps; i++) advanceRealSecond(s)
+  if (s.t < nextAutoSaveAt) return
+  // 后台补算跨过 4 小时存档点时补存一次，并推进基准
+  saveGame(s)
+  lastSavedAt = s.t
+  saveTick.value += 1
+  nextAutoSaveAt = s.t + CFG.save.intervalS
+}
+
 onMounted(() => {
   // 支持 ?tab=travel 之类的深链，便于测试与独立查看某个页签
   const requested = new URLSearchParams(location.search).get('tab')
@@ -409,13 +731,26 @@ onMounted(() => {
   if (tab.value === 'hall' && !s.flags.visitor) tab.value = 'room'
   if (tab.value === 'travel' && !s.flags.stake) tab.value = 'room'
   window.addEventListener('keydown', onKeydown)
+  document.addEventListener('click', onUiClick)
+  music.attach(document.getElementById('bgm'))
+  document.addEventListener('visibilitychange', onVisibility)
   // 1 秒心跳驱动文字倒计时；数值结算仍由引擎每 5 秒执行一次。
   // 2 倍速时每秒推进 2 个游戏秒（见 advanceRealSecond），数值规则不变。
   // 自动存档按「游戏时间」计，不按墙钟——小游戏期间主游戏时间冻结，墙钟计数会让存档节奏失真。
   timer = setInterval(() => {
+    // 页面隐藏时不做推进：后台唤醒交给 onVisibility 在回到前台时一次性补算，
+    // 避免定时器节流下的重复推进与无谓耗电。
+    if (typeof document !== 'undefined' && document.hidden) return
+    if (scene.value !== 'game') return
     const before = s.t
     advanceRealSecond(s)
-    if (s.t !== before && s.t - lastSavedAt >= CFG.save.intervalS) { saveGame(s); lastSavedAt = s.t; saveTick.value += 1 }
+    // 每 4 游戏小时自动存档一次；基准独立，不受手动点击存档影响
+    if (s.t >= nextAutoSaveAt) {
+      saveGame(s)
+      lastSavedAt = s.t
+      saveTick.value += 1
+      nextAutoSaveAt = s.t + CFG.save.intervalS
+    }
   }, 1000)
 })
 onUnmounted(() => {
@@ -423,6 +758,9 @@ onUnmounted(() => {
   resetOverlays()
   if (autoFlashTimer) clearTimeout(autoFlashTimer)
   window.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('click', onUiClick)
+  document.removeEventListener('visibilitychange', onVisibility)
+  music.dispose()
 })
 
 // ===== 动效层（只看状态，不改任何游戏数值）=====
@@ -481,17 +819,32 @@ watch(() => cal.value.watch, (w) => {
 
 // ---- 昼夜反转：一天 24 分钟，前 12 分钟白底黑字，后 12 分钟黑底白字 ----
 // 只切 body.night，配色全部由 CSS 变量接管；同时同步移动端地址栏颜色
+let daySoundReady = false
 watch(() => cal.value.daylight, (day) => {
   if (typeof document === 'undefined') return
   document.body.classList.toggle('night', !day)
+  // 根元素同步夜间，避免 body 内容不足视口时露出白色纸底
+  document.documentElement.classList.toggle('night', !day)
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', day ? '#ffffff' : '#0d0d0d')
+  // 首次读档/重开不发声；只在真实游玩跨越昼夜时给一声极轻的提示
+  if (daySoundReady) playSfx(day ? 'dawn' : 'dusk')
+  daySoundReady = true
+}, { immediate: true })
+
+// 覆盖层打开时禁用纸底过渡，避免夜间设置面板出现半黑半白
+watch(() => [settingsOpen.value, guideOpen.value, welcomeOpen.value], ([a, b, c]) => {
+  if (typeof document === 'undefined') return
+  document.body.classList.toggle('overlay-open', !!(a || b || c))
 }, { immediate: true })
 
 // 事件弹窗期间：给 body 加标记，CSS 虚化并锁定背景；关闭/哑商时恢复
+let eventSoundReady = false
 watch(modalEvent, (ev) => {
   if (typeof document === 'undefined') return
   document.body.classList.toggle('event-open', !!ev)
+  if (ev && eventSoundReady) playSfx('event')
+  eventSoundReady = true
 }, { immediate: true })
 
 // ---- A09 登船起飞：灰原方格拉远缩成小方块，船体剖面亮起，星点亮，再进 stage4 ----
@@ -535,56 +888,105 @@ function skipChapter() {
   chapter.on = false
 }
 
-// ---- A01 新档开场：白纸 → 方格 → 方室 → 火焰 → 三行字 → 淡出到原开场 ----
-// 仅新档（无存档且未开始）播放；点击任意处或 8 秒后收场，不改变任何游戏状态
+// ---- 开场视频：欢迎页点开始后播放，播完接方格场景 ----
+const videoIntro = reactive({ on: false })
+const videoRef = ref(null)
+const videoSrc = typeof document !== 'undefined' && document.getElementById('intro-video')?.src ? document.getElementById('intro-video').src : './video/intro.mp4'
+let videoTimer = null
+
+// ---- 方格场景：白底方格 + 中间一个方框角色，视频结束后播放，收场进入游戏 ----
 const intro = reactive({ on: false, seq: 0 })
 let introTimer = null
-/** 播放 A01 开场动画，重复调用会重置计时（repeat-safe） */
-function playIntro() {
-  if (reducedMotion()) return
+
+/** 欢迎页点开始：记下辅助偏好，进入视频场景 */
+function beginIntroSequence() {
+  assistChoice.value = false
+  if (reducedMotion()) { enterGame(); return }
+  scene.value = 'video'
+  playVideoIntro()
+}
+
+/** 真正进入游戏：应用暂存的辅助偏好，开始计时 */
+function enterGame() {
+  if (pendingAssist.value !== null) {
+    if (!s.assist) s.assist = { uses: 0, fade: true }
+    s.assist.fade = pendingAssist.value
+    pendingAssist.value = null
+  }
+  if (!s.started) act('start')
+  saveGame(s)
+  lastSavedAt = s.t
+  resetAutoSave()
+  scene.value = 'game'
+}
+
+/** 播放视频；无视频/减少动态效果时直接进方格场景 */
+function playVideoIntro() {
+  if (reducedMotion()) { playGridScene(); return }
+  const el = document.getElementById('intro-video')
+  if (!el || !el.src) { playGridScene(); return }
+  videoIntro.on = true
+  requestAnimationFrame(() => {
+    const v = videoRef.value
+    if (!v) { finishVideo(); return }
+    try {
+      v.currentTime = 0
+      v.muted = true
+      const p = v.play()
+      if (p && typeof p.catch === 'function') p.catch(() => { finishVideo() })
+    } catch (e) { finishVideo() }
+  })
+  // 兜底：视频卡住时 20 秒后自动收场
+  if (videoTimer) clearTimeout(videoTimer)
+  videoTimer = setTimeout(finishVideo, 20000)
+}
+
+/** 视频结束/跳过：收起视频层，进入方格场景 */
+function finishVideo() {
+  if (videoTimer) { clearTimeout(videoTimer); videoTimer = null }
+  const wasOn = videoIntro.on
+  videoIntro.on = false
+  try { if (videoRef.value) videoRef.value.pause() } catch (e) { /* ignore */ }
+  if (wasOn) playGridScene()
+}
+
+/** 播放方格场景：4.5 秒后进入游戏；点击可跳过 */
+function playGridScene() {
+  if (reducedMotion()) { enterGame(); return }
+  scene.value = 'grid'
   intro.seq += 1
   intro.on = true
   if (introTimer) clearTimeout(introTimer)
-  introTimer = setTimeout(finishIntro, 8000)
+  introTimer = setTimeout(finishIntro, 4500)
 }
-/** 收起 A01：露出原有的 .opening 文本与「添柴」按钮 */
+
+/** 收起方格场景：进入游戏主界面 */
 function finishIntro() {
-  const wasOn = intro.on
   if (introTimer) { clearTimeout(introTimer); introTimer = null }
   intro.on = false
-  // A19 字标：引子收场后停 1.5 秒再出，点击跳过引子也照常接上
-  if (wasOn) scheduleTitleFx()
+  enterGame()
 }
-if (!bootSave && !s.started) playIntro()
 
-// ---- A19 主标题字标：竖排「方 的 世 界」，「的」用真实 1px 方框框住，下方一道 1px 横线 ----
-// 只出现在 A01 引子结束 1.5 秒后，或老档进入时一次；纯 #111/#fff
+// ---- A19 主标题字标：继续进度时播放，播完回调进入游戏 ----
 const titleFx = reactive({ on: false, seq: 0 })
 let titleFxTimer = null
-let titleDelayTimer = null
-let titleScheduled = false
+let titleFxDone = null
 /** 收字标：点击任意处直接跳过 */
 function hideTitleFx() {
   if (titleFxTimer) { clearTimeout(titleFxTimer); titleFxTimer = null }
   titleFx.on = false
+  const done = titleFxDone
+  titleFxDone = null
+  if (done) done()
 }
-/** 播放 1.5 秒字标；换 seq 重挂元素，连续触发不残留 */
-function playTitleFx() {
-  if (reducedMotion()) return
+/** 播放 1.5 秒字标，结束后执行回调 */
+function playTitleFx(done) {
+  titleFxDone = typeof done === 'function' ? done : null
   titleFx.seq += 1
   titleFx.on = true
   if (titleFxTimer) clearTimeout(titleFxTimer)
   titleFxTimer = setTimeout(hideTitleFx, 1500)
 }
-/** 延迟 1.5 秒再出字标；同一次进入只排一次，避免 A01 与老档路径叠加 */
-function scheduleTitleFx() {
-  if (titleScheduled || reducedMotion()) return
-  titleScheduled = true
-  if (titleDelayTimer) clearTimeout(titleDelayTimer)
-  titleDelayTimer = setTimeout(() => { titleDelayTimer = null; playTitleFx() }, 1500)
-}
-// 老档进入时播放一次；新档只走 A01 结束后的调度。恢复小游戏时先不盖字标，避免挡住战场
-if (bootSave && s.started && !s.ending && !s.mission && !s.combat) scheduleTitleFx()
 
 // ---- A06 结局过场：A 门缝白光 / B 格子退回灯点 / C 纸页合拢留歪圆 ----
 const ENDING_FX_MS = { A: 10000, B: 6000, C: 8000 }
@@ -646,13 +1048,17 @@ function showGain(lines, core) {
 }
 // 残片以 id 差集判断新增，昏迷掉片后重新拾取同样会触发
 watch(() => s.frags.slice(), (cur, prev) => {
-  if (!s.started || s.ending || reducedMotion()) return
+  if (!s.started || s.ending) return
   const added = cur.filter((f) => !prev.includes(f)).sort((a, b) => a - b)
   if (!added.length) return
+  playSfx('discover')
+  if (reducedMotion()) return
   showGain(added.flatMap((f) => FRAGMENTS[f] || []), false)
 })
 watch(() => s.cores, (n, prev) => {
-  if (!s.started || s.ending || reducedMotion() || n <= prev) return
+  if (!s.started || s.ending || n <= prev) return
+  playSfx('discover')
+  if (reducedMotion()) return
   showGain([], true)
 })
 
@@ -817,7 +1223,9 @@ const colorFx = reactive({ on: false, seq: 0 })
 let colorFxTimer = null
 let colorFxPlayed = false
 watch(() => s.flags.pixelColor, (v, prev) => {
-  if (!v || prev || colorFxPlayed || reducedMotion()) return
+  if (!v || prev || colorFxPlayed) return
+  playSfx('discover')
+  if (reducedMotion()) return
   colorFxPlayed = true
   colorFx.seq += 1
   colorFx.on = true
@@ -876,6 +1284,9 @@ function resetOverlays() {
   ship.on = false
   if (chapterTimer) { clearTimeout(chapterTimer); chapterTimer = null }
   chapter.on = false
+  if (videoTimer) { clearTimeout(videoTimer); videoTimer = null }
+  videoIntro.on = false
+  try { if (videoRef.value) videoRef.value.pause() } catch (e) { /* ignore */ }
   if (introTimer) { clearTimeout(introTimer); introTimer = null }
   intro.on = false
   if (endingFxTimer) { clearTimeout(endingFxTimer); endingFxTimer = null }
@@ -903,8 +1314,7 @@ function resetOverlays() {
   colorFxPlayed = false
   if (titleFxTimer) { clearTimeout(titleFxTimer); titleFxTimer = null }
   titleFx.on = false
-  if (titleDelayTimer) { clearTimeout(titleDelayTimer); titleDelayTimer = null }
-  titleScheduled = false
+  titleFxDone = null
   if (tankFxTimer) { clearTimeout(tankFxTimer); tankFxTimer = null }
   tankFx.on = false
   tankFx.rect = null
@@ -912,6 +1322,7 @@ function resetOverlays() {
 function onMissionFinish(payload) {
   const p = payload || {}
   const m = s.mission
+  playSfx(p.win ? 'win' : 'lose')
   // 结算会清空 s.mission，先据此生成一句可见反馈
   const text = missionOutcomeText(m, p)
   const mark = !!(p.win && m && m.ctx && m.ctx.reward && (m.ctx.reward.frag || m.ctx.reward.core))
@@ -946,11 +1357,52 @@ function onMissionFinish(payload) {
 
 <template>
   <div id="app">
+    <!-- 欢迎主页：进入游戏先播动画，动画收场后停在这里；也是「暂停回主页」的落点 -->
+    <div v-if="welcomeOpen" class="welcome-layer" data-sfx="tap">
+      <div class="welcome-inner">
+        <!-- 竖排「方的世界」字标，与片头字标同一套 1px 方框语言 -->
+        <p class="welcome-mark" aria-label="方的世界">
+          <span class="welcome-char">方</span>
+          <span class="welcome-char welcome-box">的</span>
+          <span class="welcome-char">世</span>
+          <span class="welcome-char">界</span>
+        </p>
+        <span class="welcome-rule" aria-hidden="true"></span>
+        <p class="welcome-sub">灯要亮着。</p>
+
+        <!-- 三个组件：导入 / 导出 / 设置 -->
+        <div class="welcome-tools">
+          <button class="adr-btn" @click="exportJson">导出</button>
+          <button class="adr-btn" @click="fileInput && fileInput.click()">导入</button>
+          <button class="adr-btn" @click="openSettings">设置</button>
+        </div>
+        <p class="welcome-msg" v-if="welcomeMsg">{{ welcomeMsg }}</p>
+
+        <!-- 两个开始选项 -->
+        <div class="welcome-starts" v-if="!assistChoice">
+          <button v-if="s.started" class="adr-btn primary wide" @click="resumeGame">继续上次进度</button>
+          <button class="adr-btn wide" @click="startAsVeteran">
+            我玩过<a class="adr-link" href="https://adarkroom.doublespeakgames.com/"
+              target="_blank" rel="noopener noreferrer" @click.stop>小黑屋</a>，直接开始
+          </button>
+          <button class="adr-btn wide" @click="chooseFirstTimer">我第一次玩</button>
+        </div>
+        <!-- 第一次玩：选择是否开启辅助模式 -->
+        <div class="welcome-starts" v-else>
+          <p class="welcome-ask">要开辅助吗？开着会慢慢变弱，指路要花纤维。</p>
+          <button class="adr-btn primary wide" @click="startAsNewbie(true)">开启辅助，开始</button>
+          <button class="adr-btn wide" @click="startAsNewbie(false)">不开辅助，开始</button>
+          <button class="adr-btn wide" @click="assistChoice = false">返回</button>
+        </div>
+      </div>
+      <span class="welcome-foot">竖排的「的」被框住，其余的字没有框。</span>
+    </div>
+
     <!-- 任务覆盖层：四个小游戏都从这里进入，结束后把结果回写给主游戏 -->
     <MissionFrame v-if="s.mission" :mission="s.mission" @finish="onMissionFinish" />
 
     <!-- A02 行动过场：四边黑块压平成一条缝，标题浮出，反白一帧后进入 -->
-    <div v-if="cut.on" class="cut-layer" :class="'cut-' + cut.mode" @click="hideCut"
+    <div v-if="cut.on" class="cut-layer" :class="'cut-' + cut.mode" data-sfx="tap" @click="hideCut"
       :title="cut.mode === 'in' ? '点击跳过' : ''" :style="{ cursor: cut.mode === 'in' ? 'pointer' : 'default' }">
       <span class="cut-block cut-top"></span>
       <span class="cut-block cut-bottom"></span>
@@ -961,7 +1413,7 @@ function onMissionFinish(payload) {
     </div>
 
     <!-- A09 登船起飞：方格拉远缩成方块，船体剖面与星点亮起，5.8 秒后进 stage4 -->
-    <div v-if="ship.on" class="ship-cut" @click="enterShipStage" title="点击跳过">
+    <div v-if="ship.on" class="ship-cut" data-sfx="tap" @click="enterShipStage" title="点击跳过">
       <span class="ship-plane" aria-hidden="true"></span>
       <span class="ship-hull" aria-hidden="true"></span>
       <span class="ship-star" v-for="(st, i) in SHIP_STARS" :key="i"
@@ -970,24 +1422,30 @@ function onMissionFinish(payload) {
     </div>
 
     <!-- A11 章节标题页：阶段变化时全白页一行标题加一道 1px 横线 -->
-    <div v-if="chapter.on" class="chapter-cut" @click="skipChapter" title="点击跳过">
+    <div v-if="chapter.on" class="chapter-cut" data-sfx="tap" @click="skipChapter" title="点击跳过">
       <p class="chapter-title">〈{{ chapter.title }}〉</p>
       <span class="chapter-line" aria-hidden="true"></span>
     </div>
 
-    <!-- A01 新档开场：白纸铺开方格，方室与火苗立起，三行字逐行打出，8 秒后淡出 -->
-    <div v-if="intro.on" :key="'intro-' + intro.seq" class="intro-cut" @click="finishIntro" title="点击跳过">
+    <!-- A00 开场视频：新档先播，点击或播完自动进入文字动画 -->
+    <div v-if="videoIntro.on" class="video-layer" data-sfx="tap" @click="finishVideo" title="点击跳过">
+      <video ref="videoRef" class="intro-video" autoplay muted playsinline preload="auto"
+        @ended="finishVideo" :src="videoSrc"></video>
+      <span class="video-skip">点击跳过</span>
+    </div>
+
+    <!-- 方格场景：视频结束后播放。白底方格，中间一个方框里的角色，4.5 秒后进游戏 -->
+    <div v-if="intro.on" :key="'intro-' + intro.seq" class="intro-cut" data-sfx="tap" @click="finishIntro" title="点击跳过">
       <span class="intro-grid" aria-hidden="true"></span>
-      <span class="intro-room" aria-hidden="true"><i class="intro-flame"></i></span>
-      <div class="intro-lines">
-        <p v-for="(line, i) in OPENING" :key="line" class="intro-line"
-          :style="{ animationDelay: (3.1 + i * 0.95) + 's' }">{{ line }}</p>
-      </div>
+      <span class="intro-room" aria-hidden="true"><span class="intro-actor">@</span></span>
+      <span class="intro-lines" aria-hidden="true">
+        <span class="intro-line" v-for="(line, i) in OPENING" :key="line" :style="{ animationDelay: (0.9 + i * 0.9) + 's' }">{{ line }}</span>
+      </span>
       <span class="cut-skip">点击跳过</span>
     </div>
 
     <!-- A19 主标题字标：竖排「方 的 世 界」，的 用 1px 方框框住，下方一道 1px 横线 -->
-    <div v-if="titleFx.on" :key="'title-' + titleFx.seq" class="title-cut" @click="hideTitleFx" title="点击跳过">
+    <div v-if="titleFx.on" :key="'title-' + titleFx.seq" class="title-cut" data-sfx="tap" @click="hideTitleFx" title="点击跳过">
       <p class="title-mark" aria-label="方的世界">
         <span class="title-char tc1">方</span>
         <span class="title-char title-box tc2">的</span>
@@ -999,7 +1457,7 @@ function onMissionFinish(payload) {
     </div>
 
     <!-- A21 履带车远征入场：两条短横线履带印从左压到右盖住地图区，再进 stage3 -->
-    <div v-if="tankFx.on" :key="'tank-' + tankFx.seq" class="tank-cut" @click="enterTankStage" title="点击跳过"
+    <div v-if="tankFx.on" :key="'tank-' + tankFx.seq" class="tank-cut" data-sfx="tap" @click="enterTankStage" title="点击跳过"
       :style="tankFx.rect ? { left: tankFx.rect.left + 'px', top: tankFx.rect.top + 'px', width: tankFx.rect.width + 'px', height: tankFx.rect.height + 'px' } : {}">
       <span class="tank-track tt1" aria-hidden="true"><i class="tank-print"></i></span>
       <span class="tank-track tt2" aria-hidden="true"><i class="tank-print"></i></span>
@@ -1008,7 +1466,7 @@ function onMissionFinish(payload) {
 
     <!-- A06 结局过场：A 门缝白光淹没画面 / B 格子退回灯点 / C 纸页合拢只剩歪圆 -->
     <div v-if="endingFx.on" :key="'end-' + endingFx.seq" class="end-cut"
-      :class="'end-' + endingFx.key" @click="hideEndingFx" title="点击跳过">
+      :class="'end-' + endingFx.key" data-sfx="tap" @click="hideEndingFx" title="点击跳过">
       <template v-if="endingFx.key === 'A'">
         <span class="end-a-slit" aria-hidden="true"></span>
         <span class="end-a-frame" aria-hidden="true"></span>
@@ -1026,14 +1484,14 @@ function onMissionFinish(payload) {
     </div>
 
     <!-- A07 昏迷：全黑底两行白字，格子急速收缩成一个点，1.5 秒后回到方室 -->
-    <div v-if="faintFx.on" :key="'faint-' + faintFx.seq" class="faint-cut" @click="hideFaintFx" title="点击跳过">
+    <div v-if="faintFx.on" :key="'faint-' + faintFx.seq" class="faint-cut" data-sfx="tap" @click="hideFaintFx" title="点击跳过">
       <span class="faint-grid" aria-hidden="true"></span>
       <p class="faint-line fl1">你在灰原上醒来。</p>
       <p class="faint-line fl2">携带的东西都不见了。</p>
     </div>
 
     <!-- A08 残片 / 核心：黑底一条竖痕落下，残片文字逐行打出，核心盖一枚 14px 双线方印 -->
-    <div v-if="gainFx.on" :key="'gain-' + gainFx.seq" class="gain-cut" @click="dismissGain" title="点击继续">
+    <div v-if="gainFx.on" :key="'gain-' + gainFx.seq" class="gain-cut" data-sfx="tap" @click="dismissGain" title="点击继续">
       <span class="gain-scratch" aria-hidden="true"></span>
       <div class="gain-lines">
         <p v-for="(line, i) in gainFx.lines" :key="i" class="gain-line"
@@ -1046,7 +1504,7 @@ function onMissionFinish(payload) {
 
     <!-- A10 建造完成：门框逐层 scaleY 升起；界桩加四向十字线；门建成时黑影挤出门缝 -->
     <div v-if="buildFx.on" :key="'build-' + buildFx.seq" class="build-cut"
-      :class="'build-' + buildFx.mode" @click="hideBuildFx" title="点击跳过">
+      :class="'build-' + buildFx.mode" data-sfx="tap" @click="hideBuildFx" title="点击跳过">
       <span class="build-frame bf1" aria-hidden="true"></span>
       <span class="build-frame bf2" aria-hidden="true"></span>
       <span class="build-frame bf3" aria-hidden="true"></span>
@@ -1065,7 +1523,7 @@ function onMissionFinish(payload) {
     </div>
 
     <!-- A12 来访者：门框内先空，6×12 方块人形从底部升起、静止，随后才出文字 -->
-    <div v-if="visitorFx.on" :key="'visitor-' + visitorFx.seq" class="visitor-cut" @click="hideVisitorFx" title="点击跳过">
+    <div v-if="visitorFx.on" :key="'visitor-' + visitorFx.seq" class="visitor-cut" data-sfx="tap" @click="hideVisitorFx" title="点击跳过">
       <div class="visitor-door" aria-hidden="true">
         <span class="visitor-body"></span>
       </div>
@@ -1077,7 +1535,7 @@ function onMissionFinish(payload) {
     </div>
 
     <!-- A13 哑商摆摊：三个小货框从左到右依次摆上桌，买不起的保持 #ccc 虚线 -->
-    <div v-if="merchantFx.on" :key="'merchant-' + merchantFx.seq" class="merchant-cut" @click="hideMerchantFx" title="点击跳过">
+    <div v-if="merchantFx.on" :key="'merchant-' + merchantFx.seq" class="merchant-cut" data-sfx="tap" @click="hideMerchantFx" title="点击跳过">
       <div class="merchant-frames">
         <div v-for="(g, i) in merchantFx.goods" :key="i" class="merchant-frame"
           :class="{ 'merchant-lack': !g.ok }" :style="{ animationDelay: (i * 0.14) + 's' }">
@@ -1088,7 +1546,7 @@ function onMissionFinish(payload) {
     </div>
 
     <!-- A15 被裁剪阻挡：四周方格逐格变 #ddd、向内收一格，日志原句压在上方 -->
-    <div v-if="cropFx.on" :key="'crop-' + cropFx.seq" class="crop-cut" @click="hideCropFx" title="点击跳过">
+    <div v-if="cropFx.on" :key="'crop-' + cropFx.seq" class="crop-cut" data-sfx="tap" @click="hideCropFx" title="点击跳过">
       <span class="crop-edge crop-top" aria-hidden="true"></span>
       <span class="crop-edge crop-bottom" aria-hidden="true"></span>
       <span class="crop-edge crop-left" aria-hidden="true"></span>
@@ -1104,14 +1562,15 @@ function onMissionFinish(payload) {
 
     <!-- A04 熄灯暗角：只在灯熄时铺一层极淡的固定暗角，不挡点击 -->
     <div v-if="s.started && !s.ending && lampState(s) === 'out'" class="lamp-vignette" aria-hidden="true"></div>
-    <template v-if="!s.started">
+    <template v-if="scene === 'game' && !s.started">
       <div class="opening">
         <p v-for="line in s.log" :key="line">{{ line }}</p>
+        <p class="opening-goal">让灯一直亮着。灯亮久了，墙外会来人。</p>
         <button class="adr-btn primary" @click="act('start')">添柴</button>
       </div>
     </template>
 
-    <template v-else-if="s.ending">
+    <template v-else-if="scene === 'game' && s.ending">
       <div class="ending">
         <h1>《{{ ENDINGS[s.ending].title }}》</h1>
         <p v-for="line in ENDINGS[s.ending].lines" :key="line">{{ line }}</p>
@@ -1119,11 +1578,11 @@ function onMissionFinish(payload) {
       </div>
     </template>
 
-    <template v-else>
+    <template v-else-if="scene === 'game'">
       <div class="adr-layout">
         <aside class="adr-narrative">
           <p v-for="line in narrativeLines" :key="line">{{ line }}</p>
-          <p class="hint">{{ hintText }}</p>
+          <p class="hint"><span class="hint-label">下一步</span>{{ hintText }}</p>
           <div class="journal">
             <p v-for="(line, i) in recentLog" :key="i">{{ line }}</p>
           </div>
@@ -1155,16 +1614,16 @@ function onMissionFinish(payload) {
           </div>
 
           <nav class="adr-tabs">
-            <button :class="{ active: tab === 'room' }" @click="tab = 'room'">生火间</button>
+            <button data-sfx="tap" :class="{ active: tab === 'room' }" @click="tab = 'room'">生火间</button>
             <template v-if="s.flags.visitor">
               <span class="sep">|</span>
-              <button :class="{ active: tab === 'hall' }" @click="tab = 'hall'">{{ villageTier }}</button>
+              <button data-sfx="tap" :class="{ active: tab === 'hall' }" @click="tab = 'hall'">{{ villageTier }}</button>
             </template>
             <template v-if="s.flags.stake">
               <span class="sep">|</span>
-              <button :class="{ active: tab === 'travel' }" @click="tab = 'travel'">漫漫尘途</button>
+              <button data-sfx="tap" :class="{ active: tab === 'travel' }" @click="tab = 'travel'">漫漫尘途</button>
             </template>
-            <button class="mark-tab" :class="{ active: tab === 'mark' }" @click="tab = 'mark'">刻痕</button>
+            <button data-sfx="tap" class="mark-tab" :class="{ active: tab === 'mark' }" @click="tab = 'mark'">刻痕</button>
           </nav>
 
           <section v-if="tab === 'room'" class="adr-cols">
@@ -1427,10 +1886,11 @@ function onMissionFinish(payload) {
 
     <!-- 右下角常驻控件：任意状态可用（开局前也能导入存档） -->
     <div class="corner-dock">
-      <button class="speed-btn" @click="toggleSpeed" :title="'切换倍速，当前 ' + s.speed + '×'">{{ s.speed }}×</button>
-      <button class="auto-btn" :class="{ on: s.auto.enabled }" @click="toggleAuto"
+      <button data-sfx="tap" class="speed-btn" @click="toggleSpeed" :title="'切换倍速，当前 ' + s.speed + '×'">{{ s.speed }}×</button>
+      <button data-sfx="tap" class="auto-btn" :class="{ on: s.auto.enabled }" @click="toggleAuto"
         :title="'自动操作：L 倾听 · G 采集 · X 拾掇'">自动{{ s.auto.enabled ? '开' : '关' }}</button>
-      <button class="settings-btn" @click="openSettings">设置</button>
+      <button data-sfx="tap" class="guide-btn" @click="openGuide" title="通关指引 · 地点图鉴 · 一键前往">指引</button>
+      <button data-sfx="tap" class="settings-btn" @click="openSettings">设置</button>
     </div>
 
     <!-- 设置面板：覆盖层，任意状态可用（含开局前导入存档） -->
@@ -1438,36 +1898,163 @@ function onMissionFinish(payload) {
       <div class="settings-panel">
         <div class="settings-head">
           <span>设置</span>
-          <button class="settings-close" @click="closeSettings">×</button>
+          <button data-sfx="tap" class="settings-close" @click="closeSettings">×</button>
         </div>
 
         <div class="settings-row">
           <span>时间倍速</span>
-          <button class="opt-btn" @click="toggleSpeed">{{ s.speed }}× （点击切换 1× / 2×）</button>
+          <button data-sfx="tap" class="opt-btn" @click="toggleSpeed">{{ s.speed }}× （点击切换 1× / 2×）</button>
         </div>
         <div class="settings-row">
           <span>自动接管</span>
-          <button class="opt-btn" :class="{ on: s.auto.enabled }" @click="toggleAuto">{{ s.auto.enabled ? '开' : '关' }}</button>
+          <button data-sfx="tap" class="opt-btn" :class="{ on: s.auto.enabled }" @click="toggleAuto">{{ s.auto.enabled ? '开' : '关' }}</button>
         </div>
-        <p class="settings-note">自动键：L 倾听 · G 采集 · X 拾掇。开关随时可切，不影响手动操作。</p>
+        <p class="settings-note">开启后按勾选自动循环：冷却一走完就再次点击，拾掇 / 倾听 / 采集不停歇。手动键 L 倾听 · G 采集 · X 拾掇仍可用。</p>
+        <div class="settings-row">
+          <span>循环动作</span>
+          <span class="settings-vol">
+            <button v-for="a in AUTO_LOOP_ACTIONS" :key="a" class="opt-btn vol-btn"
+              :class="{ on: s.auto.actions && s.auto.actions[a] !== false }" @click="onToggleAutoAction(a)">{{ AUTO_LOOP_LABEL[a] }}</button>
+          </span>
+        </div>
+        <div class="settings-row">
+          <span>自动添柴线</span>
+          <span class="settings-vol">
+            <button v-for="n in 6" :key="n" class="opt-btn vol-btn"
+              :class="{ on: (s.auto.feedThreshold || 3) === n }" @click="onSetFeedThreshold(n)">{{ n }}</button>
+          </span>
+        </div>
+        <p class="settings-note">有守夜人时，灯膛余量降到该值即自动添柴；仍受添柴冷却与柴薪库存约束，数值不变。</p>
+        <div class="settings-row">
+          <span>辅助渐弱</span>
+          <button class="opt-btn" :class="{ on: s.assist && s.assist.fade !== false }" @click="toggleAssistFade">{{ (s.assist && s.assist.fade !== false) ? '开' : '关' }}</button>
+        </div>
+        <p class="settings-note">辅助随使用与进度渐弱，指路需消耗纤维；当前强度「{{ assistName }}」，每次耗 {{ assistPrice }} 纤维。关闭后恒为精确。</p>
+
+        <div class="settings-divider"></div>
+        <div class="settings-row">
+          <span>音效</span>
+          <button class="opt-btn" :class="{ on: soundPrefs.enabled }" @click="toggleSound">{{ soundPrefs.enabled ? '开' : '关' }}</button>
+        </div>
+        <div class="settings-row">
+          <span>音效音量</span>
+          <span class="settings-vol">
+            <button v-for="lv in SOUND_LEVELS" :key="lv.key" class="opt-btn vol-btn"
+              :class="{ on: soundPrefs.level === lv.key }" @click="setSoundLevel(lv.key)">{{ lv.label }}</button>
+          </span>
+        </div>
+        <div class="settings-row">
+          <span>背景音乐</span>
+          <button class="opt-btn" :class="{ on: musicPrefs.enabled }" @click="toggleMusic">{{ musicPrefs.enabled ? '开' : '关' }}</button>
+        </div>
+        <div class="settings-row">
+          <span>音乐音量</span>
+          <span class="settings-vol">
+            <button v-for="lv in MUSIC_LEVELS" :key="lv.key" class="opt-btn vol-btn"
+              :class="{ on: musicPrefs.level === lv.key }" @click="setMusicLevel(lv.key)">{{ lv.label }}</button>
+          </span>
+        </div>
+        <div class="settings-row">
+          <span>场景配乐</span>
+          <button class="opt-btn" :class="{ on: musicPrefs.auto }" @click="toggleMusicAuto">{{ musicPrefs.auto ? '自动推荐 · 开' : '自动推荐 · 关' }}</button>
+        </div>
+        <div class="settings-row" v-if="!musicPrefs.auto">
+          <span>选择曲目</span>
+          <span class="settings-vol">
+            <button v-for="t in TRACKS" :key="t.id" class="opt-btn vol-btn"
+              :class="{ on: musicPrefs.track === t.id }" @click="selectTrack(t.id)">{{ t.name }}</button>
+          </span>
+        </div>
+        <p class="settings-note" v-if="musicPrefs.auto">当前场景：{{ activeTrack === 'spring' ? '方室日常' : activeTrack === 'drone' ? '深夜危机' : activeTrack === 'piano' ? '灰原探索' : activeTrack === 'beginning' ? '远征/结局' : '自定义' }}</p>
+        <div class="settings-actions">
+          <button class="opt-btn" @click="musicTrack && musicTrack.click()">上传自己的音乐</button>
+          <input ref="musicTrack" type="file" accept="audio/*" class="hidden-file" @change="onCustomMusic" />
+        </div>
+        <p class="settings-note" v-if="customName">已载入：{{ customName }}（仅本次打开有效，刷新后需重新上传）</p>
+        <p class="settings-note">音效实时合成；背景音乐可按场景自动切换，或手动指定 / 上传。</p>
 
         <div class="settings-divider"></div>
         <div class="settings-row">
           <span>存档</span>
           <span class="settings-value">{{ savedText }}</span>
         </div>
+        <p class="settings-note">游戏中每 4 小时自动存档一次（按游戏内时间）；重要操作即时存档。</p>
         <div class="settings-actions">
-          <button class="opt-btn" @click="exportJson">导出 JSON</button>
-          <button class="opt-btn" @click="fileInput && fileInput.click()">导入 JSON</button>
+          <button data-sfx="tap" class="opt-btn" @click="exportJson">导出 JSON</button>
+          <button data-sfx="tap" class="opt-btn" @click="fileInput && fileInput.click()">导入 JSON</button>
           <input ref="fileInput" type="file" accept="application/json,.json" class="hidden-file" @change="importJson" />
         </div>
         <p class="settings-note">导出为 JSON 文件；导入会覆盖当前进度，请先备份。</p>
         <p class="settings-msg" v-if="settingsMsg">{{ settingsMsg }}</p>
 
         <div class="settings-divider"></div>
-        <button class="opt-btn danger" @click="confirmRestart">清空存档，重新开始</button>
+        <div class="settings-row">
+          <span>回到主页</span>
+          <button data-sfx="tap" class="opt-btn" @click="pauseToHome">暂停游戏并回到主页</button>
+        </div>
+        <p class="settings-note">进度会保留，计时暂停；随时可从主页继续。</p>
+
+        <div class="settings-divider"></div>
+        <div class="settings-row">
+          <span>新的一局</span>
+          <button data-sfx="tap" class="opt-btn" @click="startFromBeginning">从头开始</button>
+        </div>
+        <p class="settings-note">从第 1 天重新开局；当前进度会自动备份，误触可恢复。</p>
+        <div class="settings-actions" v-if="backupExists">
+          <button data-sfx="tap" class="opt-btn" @click="restoreBackup">恢复上次进度</button>
+          <button data-sfx="tap" class="opt-btn danger" @click="deleteBackup">删除备份</button>
+        </div>
+
         <div class="settings-actions">
-          <button class="opt-btn primary" @click="closeSettings">完成</button>
+          <button data-sfx="tap" class="opt-btn danger" @click="confirmRestart">彻底清空（含备份）</button>
+        </div>
+        <div class="settings-actions">
+          <button data-sfx="tap" class="opt-btn primary" @click="closeSettings">完成</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 通关指引：目标追踪 + 地点图鉴 + 一键前往。只读状态，或复用既有寻路/移动规则 -->
+    <div class="guide-layer" v-if="guideOpen">
+      <div class="guide-panel">
+        <div class="guide-head">
+          <span>指引 · {{ summaryText }}</span>
+          <span class="guide-assist">辅助 {{ assistName }} · 指路耗纤维 {{ assistPrice }}</span>
+          <button data-sfx="tap" class="settings-close" @click="closeGuide" title="关闭">×</button>
+        </div>
+
+        <template v-if="guideView === 'next'">
+          <div class="guide-next">
+            <p class="guide-next-label">下一步</p>
+            <p>{{ guideHint }}</p>
+          </div>
+          <div class="guide-actions">
+            <button data-sfx="tap" class="opt-btn" @click="guideView = 'places'">地点 · 一键前往</button>
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="guide-section">
+            <div class="guide-sec-title guide-sec-row">
+              <span>地点 · 一键前往</span>
+              <button data-sfx="tap" class="opt-btn" @click="guideView = 'next'">← 下一步</button>
+            </div>
+            <div class="guide-filters">
+              <button data-sfx="tap" v-for="f in PLACE_FILTERS" :key="f.key" class="opt-btn"
+                :class="{ on: placeFilter === f.key }" @click="placeFilter = f.key">{{ f.label }}</button>
+            </div>
+            <div class="guide-place" v-for="p in displayPlaces" :key="p.id">
+              <span class="guide-kind">{{ p.kind }}</span>
+              <span class="guide-pname">{{ p.name }} {{ p.shown }}</span>
+              <span class="guide-pdetail">{{ p.obtained ? '已得' : p.visited ? '已访' : p.softDetail }}</span>
+              <button data-sfx="tap" class="opt-btn" :disabled="!p.canGo" @click="gotoPlace(p)">前往</button>
+            </div>
+            <p class="small">辅助会随使用与进度渐弱：坐标从精确变模糊，最终只能靠方向自己找。每次指路消耗纤维（越用越贵），可在设置里关闭渐弱。</p>
+          </div>
+        </template>
+
+        <div class="settings-actions">
+          <button data-sfx="tap" class="opt-btn primary" @click="closeGuide">明白了</button>
         </div>
       </div>
     </div>

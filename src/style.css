@@ -48,15 +48,11 @@ p { margin: 5px 0; }
 .empty { color: var(--faint); font-size: 13px; margin: 4px 0; }
 /* 文本链接：与按钮同一套黑框语言，但更轻 */
 .adr-link {
-  display: inline-block;
-  margin-top: 6px;
-  padding: 4px 14px;
-  border: 1px solid var(--line);
-  color: var(--ink);
-  text-decoration: none;
-  font-size: 13px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
-.adr-link:hover { background: var(--line); color: var(--paper); }
+.adr-link:hover { color: inherit; background: none; }
 
 /* 开场与结局：留白、黑字、一个按钮 */
 .opening,
@@ -99,6 +95,13 @@ p { margin: 5px 0; }
   padding-left: 8px;
   line-height: 1.7;
 }
+.hint-label {
+  display: block;
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
 .journal {
   margin-top: 26px;
   border-top: 1px solid var(--day-line, var(--soft-line));
@@ -123,7 +126,7 @@ p { margin: 5px 0; }
   margin-bottom: 10px;
   transition: border-color 1.2s ease;
 }
-/* A04 灯焰方框：10px 方框里一根竖线，明/微/熄三种呼吸幅度 */
+/* A04 灯焰方框：10px 方框里一簇火苗，明/微/熄三种呼吸幅度 */
 .lamp-state { display: inline-flex; align-items: center; gap: 5px; }
 .lamp-dot {
   width: 10px;
@@ -133,24 +136,32 @@ p { margin: 5px 0; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: visible;
 }
+/* 火苗：上尖下圆的火焰轮廓，用 clip-path 画出，尖端伸出方框一点 */
 .lamp-dot i {
   display: block;
-  width: 1px;
-  height: 6px;
+  width: 5px;
+  height: 8px;
+  margin-top: -2px;
   background: var(--line);
-  transform-origin: 50% 50%;
+  clip-path: polygon(50% 0, 78% 42%, 84% 70%, 68% 100%, 32% 100%, 16% 70%, 22% 42%);
+  transform-origin: 50% 100%;
 }
-.lamp-dot.lamp-bright i { animation: lampBreathBright 2.4s ease-in-out infinite; }
-.lamp-dot.lamp-dim i { animation: lampBreathDim 2.4s ease-in-out infinite; }
-.lamp-dot.lamp-out i { transform: scaleY(.12); opacity: .45; }
+.lamp-dot.lamp-bright i { animation: lampBreathBright 1.8s ease-in-out infinite; }
+.lamp-dot.lamp-dim i { animation: lampBreathDim 2.2s ease-in-out infinite; }
+.lamp-dot.lamp-out i {
+  transform: scaleY(.1) scaleX(.6);
+  opacity: .4;
+  clip-path: polygon(50% 0, 78% 42%, 84% 70%, 68% 100%, 32% 100%, 16% 70%, 22% 42%);
+}
 @keyframes lampBreathBright {
-  0%, 100% { transform: scaleY(.55); }
-  50% { transform: scaleY(1); }
+  0%, 100% { transform: scaleY(.8) rotate(-2deg); }
+  50% { transform: scaleY(1.06) rotate(2deg); }
 }
 @keyframes lampBreathDim {
-  0%, 100% { transform: scaleY(.2); }
-  50% { transform: scaleY(.5); }
+  0%, 100% { transform: scaleY(.32) rotate(-2deg); }
+  50% { transform: scaleY(.55) rotate(2deg); }
 }
 .brand-small { color: var(--ink); letter-spacing: .18em; }
 .save-status { margin-left: auto; color: var(--faint); }
@@ -209,6 +220,7 @@ p { margin: 5px 0; }
 }
 .adr-btn.primary { font-weight: 600; }
 .adr-btn.wide { max-width: none; }
+.welcome-starts .adr-btn:hover { background: var(--paper); }
 .adr-btn .btn-cost {
   display: block;
   font-size: 10px;
@@ -633,6 +645,124 @@ body.colorful .outcome-line::before { background: #b4471f; }
 body.colorful .corner-dock .auto-btn.on { background: var(--line); color: var(--paper); }
 .corner-dock .settings-btn { min-width: 56px; }
 
+/* 欢迎主页：进入游戏先播动画，动画收场后停在这里；暂停回主页也回到这里 */
+.welcome-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  background: var(--day-paper, var(--paper));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+}
+.welcome-inner {
+  width: 100%;
+  max-width: 420px;
+  text-align: center;
+}
+.welcome-mark {
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 30px;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.welcome-char {
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  animation: welcomeCharIn .45s ease forwards;
+}
+/* 竖排四字逐字浮现：方 → 的 → 世 → 界 */
+.welcome-char:nth-child(1) { animation-delay: .05s; }
+.welcome-char:nth-child(2) { animation-delay: .22s; }
+.welcome-char:nth-child(3) { animation-delay: .39s; }
+.welcome-char:nth-child(4) { animation-delay: .56s; }
+@keyframes welcomeCharIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.welcome-box { border: 1px solid var(--line); }
+.welcome-rule {
+  display: block;
+  width: 28px;
+  height: 1px;
+  background: var(--line);
+  margin: 14px auto 0;
+  opacity: 0;
+  transform: scaleX(0);
+  animation: welcomeRuleIn .4s ease .78s forwards;
+}
+@keyframes welcomeRuleIn {
+  from { opacity: 0; transform: scaleX(0); }
+  to   { opacity: 1; transform: scaleX(1); }
+}
+.welcome-sub {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 14px 0 22px;
+  opacity: 0;
+  animation: welcomeSubIn .5s ease .95s forwards;
+}
+@keyframes welcomeSubIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+/* 减少动态效果：字标直接显示终态，不播放浮现动画 */
+@media (prefers-reduced-motion: reduce) {
+  .welcome-char, .welcome-rule, .welcome-sub {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+.welcome-tools,
+.welcome-starts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+}
+.welcome-tools {
+  flex-direction: row;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+.welcome-tools .adr-btn { min-width: 84px; }
+.welcome-starts .adr-btn { min-height: 40px; }
+.welcome-ask {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0 0 4px;
+}
+.welcome-msg {
+  font-size: 12px;
+  color: var(--muted);
+  margin: -8px 0 14px;
+}
+.welcome-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--faint);
+}
+@media (max-width: 640px) {
+  .welcome-mark { font-size: 26px; }
+  .welcome-char { width: 42px; height: 42px; }
+  .welcome-starts .adr-btn { min-height: 44px; }
+}
+
 /* 设置面板：极简黑框覆盖层 */
 .settings-layer {
   position: fixed;
@@ -690,6 +820,8 @@ body.colorful .opt-btn.on { background: var(--line); color: var(--paper); }
 .settings-note { color: var(--muted, #666); font-size: 12px; margin: 4px 0 10px; line-height: 1.6; }
 .settings-divider { border-top: 1px solid var(--day-line, #ddd); margin: 14px 0; transition: border-color 1.2s ease; }
 .settings-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.settings-vol { display: inline-flex; gap: 6px; }
+.settings-vol .vol-btn { min-width: 38px; text-align: center; }
 .settings-msg {
   border-left: 2px solid var(--line, #111);
   padding: 6px 10px;
@@ -709,6 +841,9 @@ body {
   background-color: var(--day-paper, var(--paper));
   transition: background-color 1.2s ease;
 }
+/* 设置/指引/欢迎等覆盖层打开时，纸底立即落到当前时段终态，
+   避免昼夜 1.2s 过渡途中与深色面板叠出「半黑半白」 */
+body.overlay-open { transition: none; }
 body.watch-dawn,
 body.watch-noon { --day-paper: #fff; --day-line: #ddd; }
 body.watch-night,
@@ -917,6 +1052,7 @@ body.colorful { --day-paper: var(--paper); --day-line: var(--soft-line); }
 }
 
 /* ---- A01 新档开场：白纸 → #eee 方格 → 8px 方室 → 火苗 → 三行字 ---- */
+/* 方格场景：白底浅灰细网格，中间一个 1px 方框里的角色，4.5 秒后进游戏 */
 .intro-cut {
   position: fixed;
   inset: 0;
@@ -924,7 +1060,7 @@ body.colorful { --day-paper: var(--paper); --day-line: var(--soft-line); }
   overflow: hidden;
   background: #fff;
   cursor: pointer;
-  animation: introOut .6s ease 7.4s forwards;
+  animation: introOut .5s ease 4.0s forwards;
 }
 @keyframes introOut {
   to { opacity: 0; }
@@ -934,23 +1070,24 @@ body.colorful { --day-paper: var(--paper); --day-line: var(--soft-line); }
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 120vmin;
-  height: 120vmin;
-  margin: -60vmin 0 0 -60vmin;
+  width: 160vmin;
+  height: 160vmin;
+  margin: -80vmin 0 0 -80vmin;
   background-image:
-    linear-gradient(to right, #eee 1px, transparent 1px),
-    linear-gradient(to bottom, #eee 1px, transparent 1px);
-  background-size: 32px 32px;
+    linear-gradient(to right, #ececec 1px, transparent 1px),
+    linear-gradient(to bottom, #ececec 1px, transparent 1px);
+  background-size: 40px 40px;
   opacity: 0;
   transform: scale(.18);
-  animation: introGridIn 1.5s ease .15s forwards;
+  /* 从中心一格一格展开：恢复被淡入取代的缩放动画 */
+  animation: introGridIn 1.5s ease .05s forwards;
 }
 @keyframes introGridIn {
   0% { opacity: 0; transform: scale(.18); }
   60% { opacity: 1; }
   100% { opacity: 1; transform: scale(1); }
 }
-/* 方室：8px 黑框小方块，火苗从里面立起来 */
+/* 角色：1px 方框静止在网格中央，框内 @ 字符乱动 */
 .intro-room {
   display: flex;
   align-items: center;
@@ -958,54 +1095,37 @@ body.colorful { --day-paper: var(--paper); --day-line: var(--soft-line); }
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 8px;
-  height: 8px;
-  margin: -4px 0 0 -4px;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
   border: 1px solid #111;
   background: #fff;
   opacity: 0;
-  transform: scale(0);
-  animation:
-    introRoomIn .36s ease 1.45s forwards,
-    introRoomJump .5s ease 6.2s forwards;
+  animation: introRoomIn .3s ease .5s forwards;
 }
 @keyframes introRoomIn {
-  from { opacity: 0; transform: scale(0); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
-/* 火苗定格前一跳：方室整体上抬一像素再落回，随后保持不动 */
-@keyframes introRoomJump {
-  0% { transform: translateY(0) scale(1); }
-  40% { transform: translateY(-1px) scale(1.05); }
-  100% { transform: translateY(0) scale(1); }
+/* @ 在方框内乱动：位移与歪斜快速跳变，方框本身不动 */
+.intro-actor {
+  display: inline-block;
+  font-size: 11px;
+  line-height: 1;
+  color: #111;
+  animation: actorScramble .18s steps(2) .7s infinite;
 }
-.intro-flame {
-  display: block;
-  width: 2px;
-  height: 5px;
-  background: #111;
-  transform-origin: 50% 100%;
-  animation:
-    introJitter .9s steps(6) 1.9s both,
-    introFlamePulse 1.5s ease-in-out 2.9s infinite,
-    introFlameFreeze .5s ease 6.2s forwards;
+@keyframes actorScramble {
+  0%   { transform: translate(0, 0) rotate(0deg); }
+  14%  { transform: translate(-2px, 1px) rotate(-12deg); }
+  28%  { transform: translate(2px, -1px) rotate(9deg); }
+  42%  { transform: translate(-1px, -2px) rotate(-6deg); }
+  57%  { transform: translate(1px, 2px) rotate(14deg); }
+  71%  { transform: translate(-2px, -1px) rotate(-9deg); }
+  85%  { transform: translate(2px, 1px) rotate(7deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
 }
-@keyframes introJitter {
-  0% { transform: scaleY(.6) translateX(0); }
-  20% { transform: scaleY(.9) translateX(.5px); }
-  40% { transform: scaleY(.75) translateX(-.5px); }
-  60% { transform: scaleY(1) translateX(.5px); }
-  80% { transform: scaleY(.85) translateX(-.5px); }
-  100% { transform: scaleY(1) translateX(0); }
-}
-@keyframes introFlamePulse {
-  0%, 100% { transform: scaleY(.72); }
-  50% { transform: scaleY(1.18); }
-}
-@keyframes introFlameFreeze {
-  from { transform: scaleY(1); }
-  to { transform: scaleY(1); }
-}
+/* 三行观察式文字逐字打出：恢复被移除的打字动画 */
 .intro-lines {
   position: absolute;
   left: 50%;
@@ -1015,6 +1135,7 @@ body.colorful { --day-paper: var(--paper); --day-line: var(--soft-line); }
   text-align: center;
 }
 .intro-line {
+  display: block;
   margin: 0 0 8px;
   font-size: 15px;
   line-height: 1.9;
@@ -1023,11 +1144,16 @@ body.colorful { --day-paper: var(--paper); --day-line: var(--soft-line); }
   white-space: nowrap;
   opacity: 0;
   clip-path: inset(0 100% 0 0);
-  animation: introType .85s steps(14) forwards;
+  animation: introType .7s steps(14) forwards;
 }
 @keyframes introType {
   0% { opacity: 1; clip-path: inset(0 100% 0 0); }
   100% { opacity: 1; clip-path: inset(0 -3% 0 0); }
+}
+/* 减少动态效果：三行文字直接显示 */
+@media (prefers-reduced-motion: reduce) {
+  .intro-line { opacity: 1; clip-path: none; animation: none; }
+  .intro-grid { opacity: 1; transform: none; animation: none; }
 }
 
 /* ---- A06 结局过场 ---- */
@@ -1918,6 +2044,11 @@ body.event-open .adr-status {
    只换变量，不动任何布局与尺寸；颜色切换由全局 1.2s transition 平滑完成。
    放在文件末尾，确保特异性优先于 .watch-night 的 --day-paper 声明。
    ========================================================================== */
+/* 夜间时 html 根元素也要转深色：body 内容不足视口高度时，
+   否则会露出 :root 的白色纸底，被遮罩叠成「半黑半白」。 */
+html.night { background: #0d0d0d; }
+html.night.colorful { background: #16120e; }
+
 body.night {
   color-scheme: dark;
   color: #f2f2f2;      /* body 直属文本（不在 #app 内）也要可见 */
@@ -1956,6 +2087,32 @@ body.night.colorful {
 body.night .event-overlay { background: rgba(0, 0, 0, .62); }
 body.night .event-card { box-shadow: 0 8px 40px rgba(0, 0, 0, .9); }
 
+/* 夜间设置面板：统一用变量配色，避免半黑半白。
+   遮罩在黑底上改为亮边压暗；面板/按钮/Close/提示/分隔线全部显式取夜间变量，
+   并强制 color-scheme:dark，防止原生控件（file input 等）回落到白色系统样式。 */
+body.night .settings-layer { background: rgba(0, 0, 0, .66); }
+body.night .settings-panel,
+body.night .settings-panel .opt-btn,
+body.night .settings-panel .settings-row,
+body.night .settings-panel .settings-msg,
+body.night .guide-panel {
+  color-scheme: dark;
+  background: var(--panel, #0d0d0d);
+  color: var(--ink, #f2f2f2);
+  border-color: var(--line, #f2f2f2);
+}
+body.night .settings-panel .settings-head,
+body.night .settings-panel .settings-divider { border-color: var(--day-line, #3a3a3a); }
+body.night .settings-panel .settings-close { color: var(--ink, #f2f2f2); }
+body.night .settings-panel .opt-btn.on { background: var(--line, #f2f2f2); color: var(--paper, #0d0d0d); }
+body.night .settings-panel .opt-btn.danger { color: #e08080; border-color: #e08080; }
+body.night .settings-panel .settings-msg { border-left-color: var(--line, #f2f2f2); }
+body.night .settings-panel .settings-value,
+body.night .settings-panel .settings-note { color: var(--muted, #9a9a9a); }
+body.night .guide-layer { background: rgba(0, 0, 0, .66); }
+body.night .guide-panel .opt-btn { background: var(--paper, #0d0d0d); color: var(--ink, #f2f2f2); border-color: var(--line, #f2f2f2); }
+body.night .guide-panel .opt-btn.on { background: var(--line, #f2f2f2); color: var(--paper, #0d0d0d); }
+
 /* ==========================================================================
    移动端适配：390/360 竖屏与横屏小游戏
    只改尺寸、触控目标与滚动方式；玩法、数值、产出消耗曲线零改动。
@@ -1988,6 +2145,9 @@ body.night .event-card { box-shadow: 0 8px 40px rgba(0, 0, 0, .9); }
   .event-options .opt-btn { min-height: 44px; flex: 1 1 100%; }
   .event-close { min-width: 40px; min-height: 40px; }
   .mission-exit { min-height: 40px; padding: 8px 12px; }
+  /* 设置面板内所有按钮（含关闭 ×）同样放大，避免窄屏误触 */
+  .settings-panel .opt-btn { min-height: 44px; }
+  .settings-panel .settings-close { min-width: 44px; min-height: 44px; }
 
   /* 3) 操作按钮占满列宽，消除窄屏右侧的空白
         .btn-stack 的 190px 上限是父容器限制，必须一并解除 */
@@ -2049,40 +2209,144 @@ body.night .event-card { box-shadow: 0 8px 40px rgba(0, 0, 0, .9); }
   .event-options .opt-btn { min-height: 44px; }
   .event-close { min-width: 40px; min-height: 40px; }
   .mission-exit { min-height: 40px; padding: 8px 12px; }
+  .settings-panel .opt-btn { min-height: 44px; }
+  .settings-panel .settings-close { min-width: 44px; min-height: 44px; }
 }
 
-/* 平板等宽屏触摸设备：宽度超过 640px 但仍需要足够大的触控目标 */
+/* 竖屏手机进入小游戏时的横屏提示（小游戏自身要求横屏） */
+.rotate-hint {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--soft-line);
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  flex: 0 0 auto;
+}
+
+/* 竖屏手机进入小游戏时的横屏提示（小游戏自身要求横屏） */
+.rotate-hint {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--soft-line);
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  flex: 0 0 auto;
+}
+
+/* ==========================================================================
+   通关指引面板：目标追踪 / 地点图鉴 / 一键前往。
+   只显示既有状态与触发既有寻路，不参与任何数值结算。
+   ========================================================================== */
+.guide-btn { min-width: 56px; }
+.guide-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  background: rgba(0, 0, 0, .28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.guide-panel {
+  width: 100%;
+  max-width: 620px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  padding: 18px 20px;
+  font-size: 14px;
+  transition: background 1.2s ease, color 1.2s ease;
+}
+.guide-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+.guide-next {
+  border-left: 3px solid var(--line);
+  padding: 8px 12px;
+  background: var(--hover);
+  margin-bottom: 14px;
+}
+.guide-next-label { font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+.guide-next p:last-child { margin: 0; line-height: 1.7; }
+.guide-actions { display: flex; gap: 8px; margin-top: 12px; }
+.guide-section { margin-top: 14px; border-top: 1px solid var(--soft-line); padding-top: 10px; }
+.guide-sec-title { font-weight: bold; margin-bottom: 8px; }
+.guide-sec-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.guide-step { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--soft-line); }
+.guide-step.done { opacity: .5; }
+.guide-mark { font-family: ui-monospace, monospace; flex: 0 0 auto; }
+.guide-step-body { flex: 1; min-width: 0; }
+.guide-step-line { display: flex; justify-content: space-between; gap: 8px; }
+.guide-step-line b { font-weight: 600; }
+.guide-bar { height: 3px; background: var(--soft-line); margin-top: 5px; }
+.guide-bar span { display: block; height: 100%; background: var(--line); transition: width .3s ease; }
+.guide-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.guide-place {
+  display: grid;
+  grid-template-columns: 40px 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--soft-line);
+  font-size: 12px;
+}
+.guide-kind { color: var(--muted); }
+.guide-pdetail { color: var(--muted); font-size: 11px; }
+.guide-place .opt-btn { padding: 3px 8px; font-size: 12px; }
+.guide-ending {
+  display: flex; gap: 8px; flex-wrap: wrap; padding: 4px 0;
+  font-size: 12px; border-bottom: 1px solid var(--soft-line);
+}
+.guide-ending span { color: var(--muted); }
+
+@media (max-width: 640px) {
+  .guide-layer { padding: 10px; }
+  .guide-panel { padding: 14px; max-height: calc(100dvh - 20px); }
+  .guide-place { grid-template-columns: 34px 1fr; row-gap: 4px; }
+  .guide-place .opt-btn { min-height: 40px; }
+  .guide-filters .opt-btn { min-height: 40px; }
+  .guide-panel .settings-actions .opt-btn { min-height: 44px; }
+  .guide-head .settings-close { min-width: 44px; min-height: 44px; }
+}
 @media (pointer: coarse) and (min-width: 641px) {
-  .adr-tabs button,
-  .adr-tabs .mark-tab,
-  .adr-status button,
-  .map-legend button {
-    min-height: 40px;
-    padding: 8px 10px;
-    font-size: 16px;
-  }
-  .corner-dock button { min-width: 54px; min-height: 44px; }
-  .event-options .opt-btn { min-height: 44px; }
-  .event-close { min-width: 40px; min-height: 40px; }
-  .mission-exit { min-height: 40px; padding: 8px 12px; }
+  .guide-place .opt-btn { min-height: 44px; }
+  .guide-filters .opt-btn { min-height: 44px; }
+  .guide-panel .settings-actions .opt-btn { min-height: 44px; }
+  .guide-head .settings-close { min-width: 44px; min-height: 44px; }
 }
 
-/* 竖屏手机进入小游戏时的横屏提示（小游戏自身要求横屏） */
-.rotate-hint {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--soft-line);
-  font-size: 13px;
-  color: var(--muted);
-  text-align: center;
-  flex: 0 0 auto;
-}
 
-/* 竖屏手机进入小游戏时的横屏提示（小游戏自身要求横屏） */
-.rotate-hint {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--soft-line);
-  font-size: 13px;
-  color: var(--muted);
-  text-align: center;
-  flex: 0 0 auto;
+/* ==========================================================================
+   开场视频层：全屏黑底居中播放，点击跳过；播完接 A01 文字动画。
+   ========================================================================== */
+.video-layer {
+  position: fixed; inset: 0; z-index: 95;
+  background: #000; display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+}
+.intro-video {
+  width: 100%; height: 100%; max-width: 100vw; max-height: 100vh;
+  object-fit: contain; display: block;
+}
+.video-skip {
+  position: absolute; bottom: 24px; right: 28px;
+  color: #fff; font-size: 13px; opacity: .65; letter-spacing: 2px;
+}
+.guide-assist { font-size: 12px; color: var(--muted); margin-left: 10px; }
+.settings-panel .opt-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+/* 手机端视频层：跳过提示不遮挡关键画面 */
+@media (max-width: 640px) {
+  .video-skip { bottom: 16px; right: 16px; font-size: 12px; }
+  .guide-assist { display: block; margin: 4px 0 0; }
 }

@@ -6,7 +6,7 @@ import {
   effectiveWorkers, jobAvailable, defense, rectRadius, phase, hpMax
 } from './state.js'
 import {
-  move, returnHome, stopTravel, buildOutpost, fastTravel, unloadAtWall, buildGate, combatAction,
+  move, returnHome, travelTo, stopTravel, buildOutpost, fastTravel, unloadAtWall, buildGate, combatAction,
   chooseEnding, dropItem, settleCombatMission, settleExpeditionMission, settleFinaleMission,
   startTankExpedition, startFinaleMission, forfeitCombat, startTunnel,
   settleTunnelMission, settleShooterMission, startPlanetMission, settlePlanetMission
@@ -240,11 +240,13 @@ function processRaid(state) {
   pushLog(state, '阴影贴着格子线靠近了。', '守夜的人抓起手边的石块。')
 }
 
-export function triggerEvent(state) {
+export function triggerEvent(state, size = null) {
   if (state.event.current) return
   const dark = lampState(state) === 'out'
   const pool = EVENTS.filter((e) => {
     if (!e.w || (e.once && state.event.done[e.id])) return false
+    // size 指定时只从对应规模的事件池抽取；未指定（兼容旧调用）则全池
+    if (size && e.size !== size) return false
     if (e.hidden || e.minPop && state.people.length < e.minPop) return false
     if (e.minT && state.t < e.minT) return false
     if (e.needStake && !state.flags.stake) return false
@@ -269,13 +271,31 @@ function randomWhisper(state) {
   return pool[randInt(state, 0, pool.length - 1)]
 }
 
+/**
+ * 分级事件：小型每 4 游戏小时、中型每 6 游戏小时、大型每 12 游戏小时各触发一次。
+ * 1 游戏小时 = 60 游戏秒（一天 1440 秒映射 24 小时）。
+ * 三个计时器各自独立推进，到点就从对应规模的事件池抽一个；若当前有事件弹窗未处理，
+ * 计时器停在原地等待，避免吞掉事件。仅改触发时机，事件结算数值保持原样。
+ */
 function processEvent(state) {
-  if (state.event.current || state.t < state.event.nextAtS) return
+  if (state.event.current) return
   // 方所事件池只在玩家身处方室时判定，避免野外返程被选项打断
   const tr = state.travel
   if (tr.x !== 0 || tr.y !== 0 || tr.autoPath.length > 0) return
-  state.event.nextAtS = state.t + randInt(state, CFG.event.intervalS[0], CFG.event.intervalS[1])
-  if (rand(state) < CFG.event.p) triggerEvent(state)
+  const ev = state.event
+  const bands = [
+    { key: 'nextAtS', size: 'small', interval: CFG.event.small },
+    { key: 'nextMediumAtS', size: 'medium', interval: CFG.event.medium },
+    { key: 'nextLargeAtS', size: 'large', interval: CFG.event.large }
+  ]
+  for (const band of bands) {
+    if (state.t < (ev[band.key] || 0)) continue
+    // 到点：把该档计时器推进一个周期，再从对应规模池抽取
+    ev[band.key] = state.t + band.interval
+    triggerEvent(state, band.size)
+    // 一次结算只弹一个事件，其余档位到点会在下一次 settle 依次处理
+    return
+  }
 }
 
 function processReward(state) {
@@ -303,6 +323,36 @@ function processAutoTravel(state) {
   }
 }
 
+/**
+ * 自动化循环（在每次 settle 结算末尾调用）。
+ * 勾选的动作在冷却归零后由引擎自动再次点击，等价于玩家亲手点同一个按钮，
+ * 因此冷却、资源、日志全部走 performAction，数值框架零改动。
+ *
+ * 每次结算最多执行一个动作，优先级：添柴（紧急）> 倾听 > 拾掇 > 采集。
+ * 这样"倾听进度条走完 → 自动再点 → 继续拾掇/采集"形成持续循环，同时不会
+ * 在同一 tick 内连点导致日志刷屏。
+ */
+function processAuto(state) {
+  const auto = state.auto
+  if (!auto || !auto.enabled || !state.started || state.ending || state.mission || state.combat) return
+  const acts = auto.actions || {}
+
+  // 添柴：存在守夜人且灯膛余量降到阈值时自动补柴，沿用手动添柴的消耗与 2 秒冷却
+  if (acts.feed !== false && effectiveWorkers(state, 'guard') > 0) {
+    const threshold = Number.isFinite(auto.feedThreshold) ? auto.feedThreshold : CFG.auto.feedThreshold
+    if (state.chamber <= threshold && (state.cd.feed || 0) <= 0 && state.res.fuel > 0) {
+      if (performAction(state, 'feed')) return
+    }
+  }
+  // 倾听 → 拾掇 → 采集：冷却一归零就自动再次点击，构成采集与倾听的无限循环
+  const loop = ['listen', 'scavenge', 'gather']
+  for (const key of loop) {
+    if (acts[key] === false) continue
+    if ((state.cd[key] || 0) > 0) continue
+    if (performAction(state, key)) return
+  }
+}
+
 /** 每 5 秒执行一次的确定性结算，数值框架不变。 */
 function settle(state) {
   // 顺序有依赖：先结算饥饿，再结算进食（否则刚吃饱的居民会被上一步的饥饿判走）
@@ -317,6 +367,7 @@ function settle(state) {
   processEvent(state)
   processReward(state)
   processAutoTravel(state)
+  processAuto(state)
 }
 
 /** 每秒推进游戏时间与冷却；每满 5 秒触发一次结算。用于文字倒计时。 */
@@ -362,7 +413,9 @@ export function performAction(state, key) {
     if (state.cd.feed > 0) return false
     const n = Math.min(CFG.lamp.feedAmount, state.res.fuel, chamberCap(state) - state.chamber)
     if (n <= 0) {
-      pushLog(state, state.res.fuel <= 0 ? '柴薪不够。' : '灯膛满了。')
+      // 连续添柴时不重复刷同一句；末尾已是同一提示就跳过
+      const msg = state.res.fuel <= 0 ? '柴薪不够。' : '灯膛满了。'
+      if (state.log[state.log.length - 1] !== msg) pushLog(state, msg)
       return false
     }
     state.res.fuel -= n
@@ -613,6 +666,7 @@ export function dispatch(state, action, payload) {
   if (action === 'dismissEvent') return dismissEvent(state)
   if (action === 'move') return move(state, payload)
   if (action === 'return') return returnHome(state)
+  if (action === 'goto') return travelTo(state, payload?.x, payload?.y)
   if (action === 'stop') return stopTravel(state)
   if (action === 'outpost') return buildOutpost(state)
   if (action === 'drop') return dropItem(state, payload)

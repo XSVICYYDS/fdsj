@@ -27,6 +27,8 @@ function checkOrientation() {
 }
 
 function onMessage(e) {
+  // 只接受同源 iframe 的消息；file:// 下 origin 为 "null"，与 location.origin 相等，仍成立。
+  if (e.origin !== window.location.origin) return
   const d = e.data
   if (!d || d.source !== 'fdsj-stage' || d.stage !== props.mission.stage) return
   if (d.type === 'ready') {

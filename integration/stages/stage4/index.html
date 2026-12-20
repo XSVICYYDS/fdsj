@@ -8,6 +8,28 @@
   <link rel="stylesheet" href="src/style.css" />
 </head>
 <body>
+  <!-- WebGL 不可用时给友好降级提示，避免白屏；仅提示，不改写玩法 -->
+  <div id="webgl-fallback" style="display:none;position:fixed;inset:0;background:#0d0d0d;color:#f2f2f2;
+       align-items:center;justify-content:center;text-align:center;font:14px/1.8 sans-serif;z-index:9999;padding:24px">
+    <div>
+      <p style="font-size:18px;margin:0 0 12px">这里需要 WebGL</p>
+      <p>当前浏览器或设备没有开启 WebGL，体素工坊无法渲染。<br>请换用较新的浏览器，或在设置里开启硬件加速后重试。</p>
+    </div>
+  </div>
+  <script>
+    (function () {
+      try {
+        var c = document.createElement('canvas');
+        var ok = !!(window.WebGLRenderingContext && (c.getContext('webgl') || c.getContext('experimental-webgl')));
+        if (!ok) {
+          document.getElementById('webgl-fallback').style.display = 'flex';
+          try { window.parent.postMessage({ source: 'fdsj-stage', stage: 4, type: 'error', payload: { reason: 'no-webgl' } }, '*'); } catch (e) {}
+        }
+      } catch (e) {
+        document.getElementById('webgl-fallback').style.display = 'flex';
+      }
+    })();
+  </script>
   <!-- Three.js 渲染画布 -->
   <canvas id="game"></canvas>
 

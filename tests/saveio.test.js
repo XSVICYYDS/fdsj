@@ -1,6 +1,8 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import {
-  createInitialState, exportSave, importSave, normalizeSave, CFG
+  createInitialState, exportSave, importSave, normalizeSave, CFG,
+  SAVE_KEY, BACKUP_KEY, saveGame, loadGame, clearSave,
+  backupSave, loadBackup, hasBackup, clearBackup
 } from '../src/game/index.js'
 
 describe('存档 JSON 导入导出', () => {
@@ -59,5 +61,76 @@ describe('存档 JSON 导入导出', () => {
     const snapshot = text
     importSave(text)
     expect(text).toBe(snapshot)
+  })
+})
+
+describe('从头开始：独立备份槽', () => {
+  // Node 环境没有 localStorage，用内存实现隔离测试
+  const store = new Map()
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+    clear: () => store.clear()
+  }
+
+  beforeEach(() => store.clear())
+
+  it('备份写入独立槽位，不覆盖主存档', () => {
+    const s = createInitialState()
+    s.started = true
+    s.t = 7200
+    s.res.wood = 88
+    saveGame(s)
+
+    expect(backupSave(s)).toBe(true)
+    expect(store.has(BACKUP_KEY)).toBe(true)
+    expect(store.has(SAVE_KEY)).toBe(true)
+    expect(loadGame().t).toBe(7200)
+    expect(loadBackup().t).toBe(7200)
+    expect(loadBackup().res.wood).toBe(88)
+    // 删备份不应影响主存档（两个槽位彼此独立）
+    clearBackup()
+    expect(hasBackup()).toBe(false)
+    expect(loadGame().t).toBe(7200)
+  })
+
+  it('未开局状态不写备份，避免空档覆盖旧备份', () => {
+    store.set(BACKUP_KEY, JSON.stringify({ ...createInitialState(), started: true, t: 999 }))
+    const fresh = createInitialState()   // started = false
+    expect(backupSave(fresh)).toBe(false)
+    expect(loadBackup().t).toBe(999)
+  })
+
+  it('clearSave 清主存档但保留备份（从头开始可恢复）', () => {
+    const s = createInitialState()
+    s.started = true
+    s.t = 3600
+    backupSave(s)
+    saveGame(s)
+
+    clearSave()
+    expect(loadGame()).toBe(null)
+    expect(hasBackup()).toBe(true)
+    expect(loadBackup().t).toBe(3600)
+  })
+
+  it('恢复后再存档：备份仍可重复恢复，删除后不可再恢复', () => {
+    const s = createInitialState()
+    s.started = true
+    s.t = 5000
+    s.flags.pixelColor = true
+    backupSave(s)
+
+    expect(loadBackup().flags.pixelColor).toBe(true)
+    expect(loadBackup().t).toBe(5000)
+    clearBackup()
+    expect(hasBackup()).toBe(false)
+    expect(loadBackup()).toBe(null)
+  })
+
+  it('备份损坏时 loadBackup 返回 null，不抛异常', () => {
+    store.set(BACKUP_KEY, '{broken')
+    expect(loadBackup()).toBe(null)
   })
 })

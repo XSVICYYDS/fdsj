@@ -257,6 +257,9 @@
 
   /** 接收各阶段桥接器上报；只取单调递增数值，避免乱序消息回退进度 */
   window.addEventListener('message', function (event) {
+    // 只接受同源消息（file:// 下 origin 为 "null"，与 location.origin 相等）。
+    // 老测试用无 origin 的 mock 事件，放行以兼容；真实浏览器消息必带 origin。
+    if (event.origin && event.origin !== location.origin) return;
     var m = event.data;
     if (!m || m.source !== 'fdsj-stage' || !m.payload) return;
     var before = derived();
