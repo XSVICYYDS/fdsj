@@ -6,7 +6,7 @@ import { ENDINGS, EVENTS, JOB_NAMES, RES_NAMES, POIS, FRAGMENTS, OPENING } from 
 import {
   createInitialState, loadGame, saveGame, clearSave, RES_KEYS, BAG_KEYS, resourceCap, buildingCost,
   lampState, housingCap, jobAvailable, effectiveWorkers, rectRadius, carryCap, bagWeight,
-  markLine, playerAttack, hpMax, defense, dispatch, advanceRealSecond, setSpeed, canAfford, buildingVisible,
+  markLine, dist, playerAttack, hpMax, defense, dispatch, advanceRealSecond, setSpeed, canAfford, buildingVisible,
   missionOutcomeText, dayInfo, autoActionForCode, setAutoEnabled, AUTO_ACTION_NAMES,
   toggleAutoAction, setAutoFeedThreshold, AUTO_LOOP_ACTIONS,
   exportSave, importSave, dismissEvent, phase,
@@ -448,7 +448,7 @@ const displayPlaces = computed(() => filteredPlaces.value.map((p) => ({
   ...p,
   shown: assistLevel.value >= 2 ? `(${p.x},${p.y})` : assistLevel.value === 1 ? `约${dist(p.x, p.y)}步外` : (p.x > 0 ? '东' : p.x < 0 ? '西' : p.y > 0 ? '南' : p.y < 0 ? '北' : '此处'),
   softDetail: softenHint(p.detail, p.x, p.y, assistLevel.value),
-  canGo: assistReady.value
+  canGo: assistReady.value && !p.obtained
 })))
 function openGuide() {
   settingsOpen.value = false
@@ -458,6 +458,8 @@ function openGuide() {
 function closeGuide() { guideOpen.value = false }
 /** 一键前往：切到出行页并写入 autoPath；走格子、耗粮、遇事件全部沿用原规则 */
 function gotoPlace(p) {
+  // 已取得的地点不再提供一键前往，避免白跑一趟。
+  if (p.obtained) return
   // 辅助渐弱：强度为 0 时不再提供一键前往；否则付出纤维后寻路。
   if (!canUseAssist(s)) {
     settingsMsg.value = assistLevel.value === 0
@@ -2047,7 +2049,7 @@ function onMissionFinish(payload) {
               <span class="guide-kind">{{ p.kind }}</span>
               <span class="guide-pname">{{ p.name }} {{ p.shown }}</span>
               <span class="guide-pdetail">{{ p.obtained ? '已得' : p.visited ? '已访' : p.softDetail }}</span>
-              <button data-sfx="tap" class="opt-btn" :disabled="!p.canGo" @click="gotoPlace(p)">前往</button>
+              <button data-sfx="tap" class="opt-btn" :disabled="!p.canGo" @click="gotoPlace(p)">{{ p.obtained ? '已取得' : '前往' }}</button>
             </div>
             <p class="small">辅助会随使用与进度渐弱：坐标从精确变模糊，最终只能靠方向自己找。每次指路消耗纤维（越用越贵），可在设置里关闭渐弱。</p>
           </div>

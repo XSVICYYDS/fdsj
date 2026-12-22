@@ -7,7 +7,7 @@
  *   - 一键前往的寻路在 travel.js 中实现，走同样的格子、耗同样的干粮、遇同样的事件。
  */
 import { CFG } from './config.js'
-import { POIS, ENDINGS } from './content.js'
+import { POIS, ENDINGS, RES_NAMES } from './content.js'
 import { dist, lampState } from './state.js'
 
 /** 结局条件说明：与 travel.js chooseEnding 的判定条件一一对应 */
@@ -102,7 +102,7 @@ export function guidePlaces(state) {
       obtained = !!state.flags.planet3d
     } else if (p.loot) {
       kind = '物资'
-      detail = Object.entries(p.loot).map(([k, n]) => `${k} ×${n}`).join('、')
+      detail = Object.entries(p.loot).map(([k, n]) => `${RES_NAMES[k] || k} ×${n}`).join('、')
       obtained = visited.includes(p.id)
     }
     return {

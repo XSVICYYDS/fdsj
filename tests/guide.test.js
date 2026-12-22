@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createInitialState, rectRadius, travelTo } from '../src/game/index.js'
+import { createInitialState, rectRadius, travelTo, dist } from '../src/game/index.js'
 import { CFG } from '../src/game/config.js'
 import { guidePlan, guidePlaces, nextHint, endingInfo, guideSummary } from '../src/game/guide.js'
 
@@ -118,6 +118,21 @@ describe('通关指引：地点图鉴与结局', () => {
     expect(places.find((p) => p.id === 'alienShip').kind).toBe('剧情')
     expect(places.find((p) => p.id === 'alienShip').obtained).toBe(true)
     expect(places.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))).toBe(true)
+  })
+
+  it('物资地点详情用中文资源名，距离 dist 可用（防 P0 回归）', () => {
+    const s = seeded()
+    const places = guidePlaces(s)
+    const rustwell = places.find((p) => p.id === 'rustwell')
+    expect(rustwell.detail).toContain('铁料')
+    expect(rustwell.detail).not.toContain('iron')
+    expect(rustwell.detail).toContain('×10')
+    expect(rustwell.distance).toBe(dist(rustwell.x, rustwell.y))
+    // 地点详情整体不出现英文资源 key
+    const allDetail = places.map((p) => p.detail).join('、')
+    for (const key of ['iron', 'wood', 'food', 'fiber', 'stone', 'raw']) {
+      expect(allDetail).not.toContain(key)
+    }
   })
 
   it('结局条件与引擎判定一致', () => {
