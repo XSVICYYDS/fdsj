@@ -53,12 +53,13 @@ if (iconTags.length) {
 }
 
 // ---- 媒体内联：file:// 下无法加载相对路径，音频/视频全部转 data URI ----
-// 内置 4 首曲子已按 64kbps 单声道压缩；视频压到 720p 低码率，避免单文件版过大。
+// 内置 5 首曲子已按 64kbps 单声道压缩；视频压到 720p 低码率，避免单文件版过大。
 const mediaMap = [
-  ['./audio/spring.mp3', 'audio/spring.mp3', 'audio/mpeg'],
-  ['./audio/drone.mp3', 'audio/drone.mp3', 'audio/mpeg'],
-  ['./audio/piano.mp3', 'audio/piano.mp3', 'audio/mpeg'],
-  ['./audio/beginning.mp3', 'audio/beginning.mp3', 'audio/mpeg'],
+  ['./audio/room.mp3', 'audio/room.mp3', 'audio/mpeg'],
+  ['./audio/night.mp3', 'audio/night.mp3', 'audio/mpeg'],
+  ['./audio/field.mp3', 'audio/field.mp3', 'audio/mpeg'],
+  ['./audio/lamp.mp3', 'audio/lamp.mp3', 'audio/mpeg'],
+  ['./audio/ending.mp3', 'audio/ending.mp3', 'audio/mpeg'],
   ['./video/intro.mp4', 'video/intro.mp4', 'video/mp4']
 ]
 let added = 0

@@ -3,7 +3,7 @@ import { EVENTS, WHISPERS, WHISPERS_EXTRA, MARK_LINES, RES_NAMES } from './conte
 import { buildMission, RAID_WAVES } from './mission.js'
 import {
   rand, randInt, pushLog, gainRes, canAfford, pay, buildingCost, lampState, housingCap,
-  effectiveWorkers, jobAvailable, defense, rectRadius, phase, hpMax
+  effectiveWorkers, workerOutput, jobAvailable, defense, rectRadius, phase, hpMax
 } from './state.js'
 import {
   move, returnHome, travelTo, stopTravel, buildOutpost, fastTravel, unloadAtWall, buildGate, combatAction,
@@ -113,16 +113,21 @@ function processJobs(state) {
   if (lampState(state) === 'out') {
     state.acc.job = 0
     state.acc.ironFrac = 0
+    state.acc.fuelFrac = 0
+    state.acc.stoneFrac = 0
     return
   }
   state.acc.job += 5
   if (state.acc.job < 60) return
   state.acc.job -= 60
-  const fuel = effectiveWorkers(state, 'fuel') * CFG.jobs.fuel
-  const stone = effectiveWorkers(state, 'stone') * CFG.jobs.stone
-  if (fuel > 0) gainRes(state, 'fuel', fuel)
-  if (stone > 0) gainRes(state, 'stone', stone)
-  const iron = effectiveWorkers(state, 'iron') * CFG.jobs.iron + state.acc.ironFrac
+  // 饥饿居民按半速产出：整数部分入库，小数部分累积到下一次结算（与 ironFrac 同一做法）
+  const fuel = workerOutput(state, 'fuel') * CFG.jobs.fuel + (state.acc.fuelFrac || 0)
+  state.acc.fuelFrac = fuel - Math.floor(fuel)
+  if (Math.floor(fuel) > 0) gainRes(state, 'fuel', Math.floor(fuel))
+  const stone = workerOutput(state, 'stone') * CFG.jobs.stone + (state.acc.stoneFrac || 0)
+  state.acc.stoneFrac = stone - Math.floor(stone)
+  if (Math.floor(stone) > 0) gainRes(state, 'stone', Math.floor(stone))
+  const iron = workerOutput(state, 'iron') * CFG.jobs.iron + state.acc.ironFrac
   state.acc.ironFrac = iron - Math.floor(iron)
   if (Math.floor(iron) > 0) gainRes(state, 'iron', Math.floor(iron))
 }
@@ -165,7 +170,12 @@ function processStoves(state) {
   state.acc.stove += 5
   if (state.acc.stove < CFG.stove.cycleS) return
   state.acc.stove -= CFG.stove.cycleS
-  const cycles = Math.min(state.buildings.stove, effectiveWorkers(state, 'cook'))
+  // 炊事产出同样按半速累计：每座灶每轮最多 1 次，饥饿炊事需攒够 1 个完整工位才开火
+  const stoves = state.buildings.stove
+  if (stoves <= 0) return
+  state.acc.cookFrac = Math.min(stoves, (state.acc.cookFrac || 0) + workerOutput(state, 'cook'))
+  const cycles = Math.floor(state.acc.cookFrac)
+  state.acc.cookFrac -= cycles
   for (let i = 0; i < cycles; i++) {
     if (state.res.raw < CFG.stove.in.raw || state.res.fuel < CFG.stove.in.fuel) break
     state.res.raw -= CFG.stove.in.raw
@@ -564,9 +574,9 @@ export function eventOption(state, index) {
     case 'merchant': {
       const offer = CFG.merchant.offers[index]
       if (offer && canAfford(state, offer.cost)) {
-        // 保持原结算语义：直接扣减、直接累加，不经过库存上限截断
+        // 与其它产出走同一条库存上限逻辑：达到上限后多出的部分不再入库
         for (const [k, v] of Object.entries(offer.cost)) state.res[k] -= v
-        for (const [k, v] of Object.entries(offer.gain)) state.res[k] += v
+        for (const [k, v] of Object.entries(offer.gain)) gainRes(state, k, v)
         lines.push(offer.reply)
       } else lines.push('他收回了手。')
       break

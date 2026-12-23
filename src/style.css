@@ -230,6 +230,18 @@ p { margin: 5px 0; }
 }
 .adr-btn:disabled .btn-cost { color: var(--faint); }
 .btn-cost.lack { color: #8a6a5a; }
+/* 建造按钮：名称与数量分列左右，成本单独一行，避免挤在一起 */
+.build-btn .btn-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.build-btn .btn-count {
+  font-size: 11px;
+  color: var(--muted-2);
+  font-variant-numeric: tabular-nums;
+}
 
 /* 冷却：底部一条细线，不改变按钮的方框外观 */
 .adr-btn.cooling { position: relative; padding-bottom: 9px; }

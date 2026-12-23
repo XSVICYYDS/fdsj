@@ -17,12 +17,13 @@
 </head>
 <body>
   <!-- 背景音乐：由首次用户手势启动，可多曲目按场景切换；偏好独立存储 -->
-  <audio id="bgm" src="./audio/spring.mp3" loop preload="auto"></audio>
+  <audio id="bgm" src="./audio/room.mp3" loop preload="auto"></audio>
   <!-- 曲目库：单文件构建时内联为 data URI，JS 直接复用，避免重复内联 -->
-  <audio id="bgm-spring" src="./audio/spring.mp3" preload="none" style="display:none"></audio>
-  <audio id="bgm-drone" src="./audio/drone.mp3" preload="none" style="display:none"></audio>
-  <audio id="bgm-piano" src="./audio/piano.mp3" preload="none" style="display:none"></audio>
-  <audio id="bgm-beginning" src="./audio/beginning.mp3" preload="none" style="display:none"></audio>
+  <audio id="bgm-room" src="./audio/room.mp3" preload="none" style="display:none"></audio>
+  <audio id="bgm-night" src="./audio/night.mp3" preload="none" style="display:none"></audio>
+  <audio id="bgm-field" src="./audio/field.mp3" preload="none" style="display:none"></audio>
+  <audio id="bgm-lamp" src="./audio/lamp.mp3" preload="none" style="display:none"></audio>
+  <audio id="bgm-ending" src="./audio/ending.mp3" preload="none" style="display:none"></audio>
   <!-- 曲目库：单文件构建时内联为 data URI，JS 直接复用，避免重复内联 -->
   <!-- 开场视频：新档先播 18 秒，播完接文字动画；可点击跳过 -->
   <video id="intro-video" src="./video/intro.mp4" playsinline muted preload="auto" style="display:none"></video>

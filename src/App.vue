@@ -7,6 +7,7 @@ import {
   createInitialState, loadGame, saveGame, clearSave, RES_KEYS, BAG_KEYS, resourceCap, buildingCost,
   lampState, housingCap, jobAvailable, effectiveWorkers, rectRadius, carryCap, bagWeight,
   markLine, dist, playerAttack, hpMax, defense, dispatch, advanceRealSecond, setSpeed, canAfford, buildingVisible,
+  chamberCap, newSeed,
   missionOutcomeText, dayInfo, autoActionForCode, setAutoEnabled, AUTO_ACTION_NAMES,
   toggleAutoAction, setAutoFeedThreshold, AUTO_LOOP_ACTIONS,
   exportSave, importSave, dismissEvent, phase,
@@ -38,8 +39,8 @@ let lastSavedAt = 0
 let nextAutoSaveAt = s.t + CFG.save.intervalS
 /** 载入/重开/新开局后，把自动存档基准重置到当前时间之后一个完整间隔 */
 function resetAutoSave() { nextAutoSaveAt = s.t + CFG.save.intervalS }
-// 日志在状态里按时间正序存放，界面只取最近 4 行
-const LOG_TAIL = 4
+// 日志在状态里按时间正序存放（pushLog 保留 8 行），界面同样展示最近 8 行，口径一致
+const LOG_TAIL = 8
 
 const zh = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
 function numZh(n) { return zh[n] ?? String(n) }
@@ -180,7 +181,9 @@ const equipmentRows = computed(() => Object.keys(ITEM_NAMES)
   .map((k) => ({ key: k, name: ITEM_NAMES[k], n: s.inventory[k] })))
 const armorName = computed(() => s.inventory.ironArmor > 0 ? '铁甲' : s.inventory.hideArmor > 0 ? '皮甲' : '空')
 const BAG_NAMES = { ...RES_NAMES, frag: '残片', core: '核心' }
-const supplyRows = computed(() => BAG_KEYS.map((k) => ({ key: k, name: BAG_NAMES[k] || k, n: s.travel.bag[k] || 0 })))
+const supplyRows = computed(() => BAG_KEYS
+  .filter((k) => (s.travel.bag[k] || 0) > 0)
+  .map((k) => ({ key: k, name: BAG_NAMES[k] || k, n: s.travel.bag[k] || 0 })))
 const carriedRows = computed(() => BAG_KEYS.filter((k) => (s.travel.bag[k] || 0) > 0)
   .map((k) => ({ key: k, name: BAG_NAMES[k] || k, n: s.travel.bag[k] })))
 const jobRows = computed(() => availableJobs.value.map((key) => {
@@ -460,6 +463,8 @@ function closeGuide() { guideOpen.value = false }
 function gotoPlace(p) {
   // 已取得的地点不再提供一键前往，避免白跑一趟。
   if (p.obtained) return
+  // 沉浸模式下不提供一键前往，保留自己找路的未知感
+  if (s.immersion) return
   // 辅助渐弱：强度为 0 时不再提供一键前往；否则付出纤维后寻路。
   if (!canUseAssist(s)) {
     settingsMsg.value = assistLevel.value === 0
@@ -526,6 +531,10 @@ const activeTrack = computed(() => {
     endgame: !!s.flags.gate || !!s.flags.beast || !!s.flags.planet3d
   })
 })
+const activeTrackName = computed(() => {
+  if (activeTrack.value === 'custom') return customName.value || '自定义'
+  return TRACKS.find((t) => t.id === activeTrack.value)?.name || '自定义'
+})
 // 场景变化时切歌（淡入淡出由 MusicEngine 处理）
 watch(activeTrack, (id) => {
   if (id) music.switchTo(id)
@@ -568,6 +577,24 @@ const assistReady = computed(() => canUseAssist(s))
 function toggleAssistFade() {
   if (!s.assist) s.assist = { uses: 0, fade: true }
   s.assist.fade = s.assist.fade === false
+  saveGame(s)
+  playSfx('tap')
+}
+/** 沉浸模式：收起主界面与指引里的「下一步」精确解法，并禁用一键前往 */
+function toggleImmersion() {
+  s.immersion = !s.immersion
+  saveGame(s)
+  playSfx('tap')
+}
+/** 离开即暂停：切到后台/锁屏时不补算时间；关闭则维持原有回前台补算 */
+function toggleOfflinePause() {
+  s.offlinePause = !s.offlinePause
+  saveGame(s)
+  playSfx('tap')
+}
+/** 固定种子：开启后新档固定使用 20261129，便于速通与复现 */
+function toggleFixedSeed() {
+  s.fixedSeed = !s.fixedSeed
   saveGame(s)
   playSfx('tap')
 }
@@ -710,9 +737,10 @@ function onVisibility() {
   const elapsed = Math.floor((Date.now() - hiddenAt) / 1000)
   hiddenAt = 0
   if (elapsed < 2) return           // 短暂切换不补算，避免与常驻心跳重复推进
-  const steps = Math.min(elapsed, CATCHUP_CAP_S)
+  const steps = s.offlinePause ? 0 : Math.min(elapsed, CATCHUP_CAP_S)
   // 欢迎主页打开时游戏冻结，后台补算也跳过
   if (scene.value !== 'game') return
+  if (steps <= 0) return
   const before = s.t
   // 逐秒推进，保持与常驻心跳一致的结算顺序（每 5 秒一次 settle）。
   // advanceRealSecond 内部按 speed 推进，小游戏/结局期间自行冻结。
@@ -915,7 +943,11 @@ function enterGame() {
     s.assist.fade = pendingAssist.value
     pendingAssist.value = null
   }
-  if (!s.started) act('start')
+  if (!s.started) {
+    // 新档随机种子：二周目的事件、劫掠与拾取不再完全重复；开启「固定种子」时保持 20261129
+    if (!s.fixedSeed) s.seed = newSeed()
+    act('start')
+  }
   saveGame(s)
   lastSavedAt = s.t
   resetAutoSave()
@@ -1584,7 +1616,7 @@ function onMissionFinish(payload) {
       <div class="adr-layout">
         <aside class="adr-narrative">
           <p v-for="line in narrativeLines" :key="line">{{ line }}</p>
-          <p class="hint"><span class="hint-label">下一步</span>{{ hintText }}</p>
+          <p class="hint" v-if="!s.immersion"><span class="hint-label">下一步</span>{{ hintText }}</p>
           <div class="journal">
             <p v-for="(line, i) in recentLog" :key="i">{{ line }}</p>
           </div>
@@ -1630,15 +1662,15 @@ function onMissionFinish(payload) {
 
           <section v-if="tab === 'room'" class="adr-cols">
             <div class="col">
-              <button class="adr-btn primary wide" @click="act('feed')" :disabled="s.cd.feed > 0" :class="{ cooling: s.cd.feed > 0 }" :style="{ '--cd-pct': cdPct('feed') + '%' }">
+              <button class="adr-btn primary wide" @click="act('feed')" :disabled="s.cd.feed > 0 || s.chamber >= chamberCap(s)" :class="{ cooling: s.cd.feed > 0 }" :style="{ '--cd-pct': cdPct('feed') + '%' }" :title="s.chamber >= chamberCap(s) ? '灯膛已满' : ''">
                 添柴{{ cooldown('feed') }}
               </button>
               <p class="small">{{ lampText }} · 余 {{ lampRemainText }}</p>
               <template v-if="buildings.length">
                 <h3 class="col-title">建筑物：</h3>
                 <div class="btn-stack">
-                  <button v-for="b in buildings" :key="b.key" class="adr-btn" :disabled="b.full || !b.afford" @click="act('build', b.key)">
-                    <span>{{ b.name }}<template v-if="b.count"> {{ b.count }}</template></span>
+                  <button v-for="b in buildings" :key="b.key" class="adr-btn build-btn" :disabled="b.full || !b.afford" @click="act('build', b.key)">
+                    <span class="btn-main"><span>{{ b.name }}</span><span v-if="b.count" class="btn-count">×{{ b.count }}</span></span>
                     <span class="btn-cost" :class="{ lack: !b.afford && !b.full }">{{ b.full ? '已满' : b.costText + b.lack }}</span>
                   </button>
                 </div>
@@ -1729,7 +1761,7 @@ function onMissionFinish(payload) {
             <template v-else>
               <div class="travel-top">
                 <div class="box supply-box">
-                  <div class="box-title"><span>供应</span><span>背包剩余空间 {{ freeSpace }}/{{ carryCap(s) }}</span></div>
+                  <div class="box-title"><span>供应</span></div>
                   <div class="supply-row armor-row"><span>护甲</span><span>{{ armorName }}</span></div>
                   <div class="supply-row" v-for="r in supplyRows" :key="r.key">
                     <span>{{ r.name }}</span>
@@ -1739,6 +1771,7 @@ function onMissionFinish(payload) {
                       <button :disabled="!inField || r.n <= 0" @click="act('drop', r.key)" title="丢下一份">⌄</button>
                     </span>
                   </div>
+                  <p class="small" v-if="!supplyRows.length">包里是空的。</p>
                   <button v-if="!travelOpen && !inField" class="adr-btn primary wide" @click="startTravel">出发</button>
                 </div>
 
@@ -1932,6 +1965,21 @@ function onMissionFinish(payload) {
           <button class="opt-btn" :class="{ on: s.assist && s.assist.fade !== false }" @click="toggleAssistFade">{{ (s.assist && s.assist.fade !== false) ? '开' : '关' }}</button>
         </div>
         <p class="settings-note">辅助随使用与进度渐弱，指路需消耗纤维；当前强度「{{ assistName }}」，每次耗 {{ assistPrice }} 纤维。关闭后恒为精确。</p>
+        <div class="settings-row">
+          <span>沉浸模式</span>
+          <button class="opt-btn" :class="{ on: s.immersion }" @click="toggleImmersion">{{ s.immersion ? '开' : '关' }}</button>
+        </div>
+        <p class="settings-note">开启后收起「下一步」精确解法与一键前往，只保留状态与日志，自己看路。</p>
+        <div class="settings-row">
+          <span>离开即暂停</span>
+          <button class="opt-btn" :class="{ on: s.offlinePause }" @click="toggleOfflinePause">{{ s.offlinePause ? '开' : '关' }}</button>
+        </div>
+        <p class="settings-note">开启后切到后台或锁屏不补算时间；关闭则回到前台按离开时长补算（最多 10 分钟）。</p>
+        <div class="settings-row">
+          <span>固定种子</span>
+          <button class="opt-btn" :class="{ on: s.fixedSeed }" @click="toggleFixedSeed">{{ s.fixedSeed ? '开' : '关' }}</button>
+        </div>
+        <p class="settings-note">关闭时每个新档随机种子；开启后固定为 20261129，便于速通与复现。</p>
 
         <div class="settings-divider"></div>
         <div class="settings-row">
@@ -1967,7 +2015,7 @@ function onMissionFinish(payload) {
               :class="{ on: musicPrefs.track === t.id }" @click="selectTrack(t.id)">{{ t.name }}</button>
           </span>
         </div>
-        <p class="settings-note" v-if="musicPrefs.auto">当前场景：{{ activeTrack === 'spring' ? '方室日常' : activeTrack === 'drone' ? '深夜危机' : activeTrack === 'piano' ? '灰原探索' : activeTrack === 'beginning' ? '远征/结局' : '自定义' }}</p>
+        <p class="settings-note" v-if="musicPrefs.auto">当前场景：{{ activeTrackName }}</p>
         <div class="settings-actions">
           <button class="opt-btn" @click="musicTrack && musicTrack.click()">上传自己的音乐</button>
           <input ref="musicTrack" type="file" accept="audio/*" class="hidden-file" @change="onCustomMusic" />
@@ -2025,7 +2073,14 @@ function onMissionFinish(payload) {
           <button data-sfx="tap" class="settings-close" @click="closeGuide" title="关闭">×</button>
         </div>
 
-        <template v-if="guideView === 'next'">
+        <template v-if="s.immersion">
+          <div class="guide-next">
+            <p class="guide-next-label">沉浸模式</p>
+            <p>提示已收起。灯、门、灰原，都得自己看。</p>
+          </div>
+        </template>
+
+        <template v-else-if="guideView === 'next'">
           <div class="guide-next">
             <p class="guide-next-label">下一步</p>
             <p>{{ guideHint }}</p>

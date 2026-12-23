@@ -15,26 +15,30 @@ const LEVEL_VALUE = { low: 0.18, mid: 0.35, high: 0.6 }
 
 /** 内置曲目：id 对应 public/audio/<file>，scene 为自动推荐时匹配的场景 */
 export const TRACKS = [
-  { id: 'spring', name: '春分', file: './audio/spring.mp3', scene: 'room', mood: '温暖而孤独' },
-  { id: 'drone', name: '工厂低鸣', file: './audio/drone.mp3', scene: 'night', mood: '压抑、紧张' },
-  { id: 'piano', name: '环境钢琴', file: './audio/piano.mp3', scene: 'field', mood: '空灵、辽阔' },
-  { id: 'beginning', name: 'Beginning 2', file: './audio/beginning.mp3', scene: 'endgame', mood: '推进、升华' },
+  { id: 'room', name: '方室日常', file: './audio/room.mp3', scene: 'room', mood: '温暖而孤独' },
+  { id: 'night', name: '深夜危机', file: './audio/night.mp3', scene: 'night', mood: '压抑、紧张' },
+  { id: 'field', name: '灰原探索', file: './audio/field.mp3', scene: 'field', mood: '空灵、辽阔' },
+  { id: 'lamp', name: '守灯人', file: './audio/lamp.mp3', scene: 'endgame', mood: '克制、坚守' },
+  { id: 'ending', name: '远征结局', file: './audio/ending.mp3', scene: 'ending', mood: '推进、释然' },
   { id: 'custom', name: '自定义音乐', file: '', scene: 'custom', mood: '上传你自己的音乐' }
 ]
 const TRACK_IDS = TRACKS.map((t) => t.id)
+/** 旧版曲目 id → 新曲目：保留老玩家已选的曲目偏好 */
+const LEGACY_TRACKS = { spring: 'room', drone: 'night', piano: 'field', beginning: 'lamp' }
 
 export function defaultMusicPrefs() {
-  return { enabled: true, level: 'mid', auto: true, track: 'spring' }
+  return { enabled: true, level: 'mid', auto: true, track: 'room' }
 }
 
 export function normalizeMusicPrefs(raw) {
   const d = defaultMusicPrefs()
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return d
+  const track = TRACK_IDS.includes(raw.track) ? raw.track : (LEGACY_TRACKS[raw.track] || d.track)
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : d.enabled,
     level: Object.prototype.hasOwnProperty.call(LEVEL_VALUE, raw.level) ? raw.level : d.level,
     auto: typeof raw.auto === 'boolean' ? raw.auto : d.auto,
-    track: TRACK_IDS.includes(raw.track) ? raw.track : d.track
+    track
   }
 }
 
@@ -68,12 +72,13 @@ export function musicVolume(level) {
  * 纯函数，不写状态、不改数值。判定顺序：结局 > 夜晚危机 > 灰原 > 终局 > 日常。
  */
 export function recommendTrack(view) {
-  if (!view) return 'spring'
-  if (view.ending || view.endless) return 'beginning'
-  if (view.dusk) return 'drone'          // 深夜：灯焰低 / 阴影靠近 / 夜晚
-  if (view.inField) return 'piano'       // 灰原探索
-  if (view.endgame) return 'beginning'   // 建门 / 界墙 / 星球
-  return 'spring'                        // 方室日常
+  if (!view) return 'room'
+  if (view.ending) return 'ending'       // 结局 A / C：远征结局
+  if (view.endless) return 'lamp'        // 结局 B 无尽：守灯人
+  if (view.dusk) return 'night'          // 深夜：灯焰低 / 阴影靠近 / 夜晚
+  if (view.inField) return 'field'       // 灰原探索
+  if (view.endgame) return 'lamp'        // 建门 / 界墙 / 星球：守灯人
+  return 'room'                          // 方室日常
 }
 
 export class MusicEngine {

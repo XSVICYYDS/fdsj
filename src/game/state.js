@@ -27,6 +27,10 @@ export function createInitialState() {
     },
     // 辅助模式渐弱：默认开；uses 记录一键前往次数，fade 显式设为 false 才关闭（恒为精确档）
     assist: { uses: 0, fade: true },
+    // 体验开关：沉浸模式（收起下一步与一键前往）、离开即暂停（不补算后台时间）、固定种子（复现用）
+    immersion: false,
+    offlinePause: false,
+    fixedSeed: false,
     seed: 20261129,
     started: false,
     ending: null,
@@ -61,7 +65,7 @@ export function createInitialState() {
       alienShip: false,
       planet3d: false
     },
-    acc: { lamp: 0, job: 0, eat: 0, trap: 0, stove: 0, dark: 0, visitor: 0, ironFrac: 0, settle: 0 },
+    acc: { lamp: 0, job: 0, eat: 0, trap: 0, stove: 0, dark: 0, visitor: 0, ironFrac: 0, fuelFrac: 0, stoneFrac: 0, cookFrac: 0, settle: 0 },
     raid: { nextAtS: 0, count: 0 },
     event: {
       // 分级触发计时器：小型 4h、中型 6h、大型 12h（游戏内时间）。
@@ -176,6 +180,9 @@ export function normalizeSave(savedRaw) {
     },
     // 渐弱默认开：只有显式 false 才是关闭，旧档缺省/null 一律按开处理
     assist: { ...base.assist, ...saved.assist, fade: saved.assist?.fade !== false },
+    immersion: saved.immersion === true,
+    offlinePause: saved.offlinePause === true,
+    fixedSeed: saved.fixedSeed === true,
     people: Array.isArray(saved.people) ? saved.people : base.people,
     frags: Array.isArray(saved.frags) ? saved.frags : base.frags,
     pixels: Array.isArray(saved.pixels) ? saved.pixels : base.pixels,
@@ -253,6 +260,23 @@ export function clearBackup() {
   } catch (e) {
     /* ignore */
   }
+}
+
+/**
+ * 新档随机种子：时间戳与随机数混合，避免二周目事件、劫掠与拾取结果完全一致。
+ * 设置中开启「固定种子」时仍使用 createInitialState 的 20261129，便于速通与复现。
+ */
+export function newSeed() {
+  const t = Date.now() >>> 0
+  let r = 0
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const a = new Uint32Array(1)
+    crypto.getRandomValues(a)
+    r = a[0]
+  } else {
+    r = Math.floor(Math.random() * 0xffffffff)
+  }
+  return ((t ^ r) | 0) || 20261129
 }
 
 export function rand(state) {
@@ -382,15 +406,31 @@ export function playerAttack(state) {
 }
 
 export function defense(state) {
-  if (lampState(state) === 'dim') return -2
-  if (lampState(state) === 'out') return 0
+  const ls = lampState(state)
+  if (ls === 'out') return 0
   const people = state.people.filter((p) => p.job === 'guard' && p.hungerS === 0 && p.sickS <= 0 && p.injuryS <= 0)
-  return people.length * CFG.jobs.guardDef +
+  const computed = people.length * CFG.jobs.guardDef +
     state.inventory.spear * 1 + state.inventory.ironSpear * 2 + state.inventory.cleaver * 3
+  // 设计语义：灯「微」时在算出的防御上 −2（仍保留守夜人与武器加成），最低归零
+  if (ls === 'dim') return Math.max(0, computed - 2)
+  return computed
 }
 
 export function effectiveWorkers(state, job) {
   return state.people.filter((p) => p.job === job && p.hungerS === 0 && p.sickS <= 0 && p.injuryS <= 0).length
+}
+
+/**
+ * 岗位产出系数：吃饱的居民计 1，饥饿居民计 0.5（设计文档 2.6「饥饿产出 ×0.5」），
+ * 伤病居民不计。effectiveWorkers 仍保持「可战斗/可守夜/可自动添柴」的整数口径不变。
+ */
+export function workerOutput(state, job) {
+  let n = 0
+  for (const p of state.people) {
+    if (p.job !== job || p.sickS > 0 || p.injuryS > 0) continue
+    n += p.hungerS === 0 ? 1 : 0.5
+  }
+  return n
 }
 
 export function jobAvailable(state, job) {
