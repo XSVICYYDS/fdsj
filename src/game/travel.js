@@ -31,7 +31,16 @@ export function startCombat(state, key, reward = null) {
   pushLog(state, `${e.name}挡在面前。`)
   // 遭遇同时开一个「它挡在面前」任务：界面层据此拉起拳击小游戏。
   // 文字战斗保留为降级路径（小游戏加载失败时仍可打完）。
-  if (!state.mission) state.mission = buildMission('combat', { key, reward })
+  if (!state.mission) {
+    const armor = Math.max(0, hpMax(state) - CFG.combat.playerHp)
+    state.mission = buildMission('combat', {
+      key, reward,
+      atk: playerAttack(state),
+      hp: hpMax(state),
+      armor,
+      potions: state.inventory.potion
+    })
+  }
 }
 
 /** 野外丢弃携带的一份资源，用于负重卡死时脱困。 */
@@ -121,6 +130,8 @@ export function combatAction(state, choice) {
     state.travel.x -= dx
     state.travel.y -= dy
     state.combat = null
+    // 退走必须同时清掉伴随的任务，否则主循环会被残留的 combat mission 永久冻结
+    if (state.mission && state.mission.kind === 'combat') state.mission = null
     state.cd.move = CFG.travel.stepS
     pushLog(state, '你退走了一步。')
     return true
@@ -210,9 +221,14 @@ function stepEvent(state) {
     return
   }
   const r = rand(state)
-  if (r < 0.60) {
+  // 概率全部取自 CFG.travel：flavor = 1 - encounterP - lootP - hintP，改配置即生效
+  const pEnc = CFG.travel.encounterP
+  const pLoot = CFG.travel.lootP
+  const pHint = CFG.travel.hintP
+  const pFlavor = Math.max(0, 1 - pEnc - pLoot - pHint)
+  if (r < pFlavor) {
     pushLog(state, FLAVORS[randInt(state, 0, FLAVORS.length - 1)])
-  } else if (r < 0.85) {
+  } else if (r < pFlavor + pLoot) {
     const kinds = [
       ['fuel', randInt(state, 2, 5)], ['stone', randInt(state, 1, 3)],
       ['fiber', randInt(state, 1, 2)], ['raw', 1]
@@ -220,7 +236,7 @@ function stepEvent(state) {
     const [key, n] = kinds[randInt(state, 0, kinds.length - 1)]
     const got = putInBag(tr.bag, key, n, carryCap(state))
     pushLog(state, got > 0 ? `你捡到 ${got} 份${key === 'fuel' ? '柴薪' : key === 'stone' ? '方石' : key === 'fiber' ? '纤维' : '生料'}。` : '背不动了。')
-  } else if (r < 0.95) {
+  } else if (r < pFlavor + pLoot + pEnc) {
     const warden = dist(tr.x, tr.y) > 20 && rand(state) < 0.2
     startCombat(state, warden ? 'warden' : 'shade')
   } else {
@@ -249,7 +265,12 @@ export function move(state, dir, auto = false) {
   const [dx, dy] = DIR_VEC[dir]
   const nx = tr.x + dx
   const ny = tr.y + dy
-  if (dist(nx, ny) > rectRadius(state)) {
+  // 裁剪边界只阻止「继续向外或贴边横走」；若缩圈后玩家已在半径之外，
+  // 朝中心方向（距离递减）的每一步都必须放行，否则会永久软锁在灰原上。
+  const radius = rectRadius(state)
+  const curD = dist(tr.x, tr.y)
+  const nextD = dist(nx, ny)
+  if (nextD > radius && nextD >= curD) {
     pushLog(state, '前方已被裁剪。')
     return false
   }
@@ -325,6 +346,30 @@ export function returnHome(state) {
 }
 
 /**
+ * 生成从 (x,y) 到 (gx,gy) 的逐步路径：每一步都优先选离中心更近的轴，
+ * 保证中间格不会越出裁剪半径（缩圈后从半径外返程也能顺利走完）。
+ */
+function buildPath(x, y, gx, gy) {
+  const path = []
+  let cx = x
+  let cy = y
+  let guard = 0
+  while ((cx !== gx || cy !== gy) && guard++ < 2000) {
+    const opts = []
+    if (cx < gx) opts.push(['E', cx + 1, cy])
+    if (cx > gx) opts.push(['W', cx - 1, cy])
+    if (cy < gy) opts.push(['S', cx, cy + 1])
+    if (cy > gy) opts.push(['N', cx, cy - 1])
+    if (!opts.length) break
+    opts.sort((a, b) => (Math.abs(a[1]) + Math.abs(a[2])) - (Math.abs(b[1]) + Math.abs(b[2])))
+    path.push(opts[0][0])
+    cx = opts[0][1]
+    cy = opts[0][2]
+  }
+  return path
+}
+
+/**
  * 一键前往指定坐标（辅助功能）：只写入 autoPath，交由既有 processAutoTravel 逐步消费。
  * 走完全相同的格子、耗相同的干粮、触发相同的 POI/事件/战斗，仅省去手动连点；
  * 返回的路径受裁剪半径约束，超出范围的目标直接拒绝。
@@ -337,13 +382,7 @@ export function travelTo(state, tx, ty) {
   if (!Number.isFinite(gx) || !Number.isFinite(gy)) return false
   if (tr.x === gx && tr.y === gy) return false
   if (dist(gx, gy) > rectRadius(state)) return false
-  const path = []
-  let x = tr.x
-  let y = tr.y
-  while (x < gx) { path.push('E'); x++ }
-  while (x > gx) { path.push('W'); x-- }
-  while (y < gy) { path.push('S'); y++ }
-  while (y > gy) { path.push('N'); y-- }
+  const path = buildPath(tr.x, tr.y, gx, gy)
   tr.autoPath = path
   tr.autoTimer = 0
   pushLog(state, `你朝 (${gx},${gy}) 走去。`)

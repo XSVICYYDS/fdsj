@@ -69,10 +69,24 @@ export function buildMission(kind, ctx = {}) {
     params: {}
   }
   if (kind === 'combat') {
-    mission.params = { level: combatLevel(ctx.key), enemy: ctx.key }
+    // 主游戏的攻击/生命/护甲/汤药随任务下发给拳击小游戏，装备投资在战斗中真实生效
+    mission.params = {
+      level: combatLevel(ctx.key),
+      enemy: ctx.key,
+      atk: Number.isFinite(ctx.atk) ? ctx.atk : CFG.combat.playerBaseAtk,
+      hp: Number.isFinite(ctx.hp) ? ctx.hp : CFG.combat.playerHp,
+      armor: Number.isFinite(ctx.armor) ? ctx.armor : 0,
+      potions: Number.isFinite(ctx.potions) ? ctx.potions : 0
+    }
     mission.goal = `击倒${CFG.combat.enemies[ctx.key]?.name || '它'}`
   } else if (kind === 'raid') {
-    mission.params = { waves: RAID_WAVES, difficulty: raidDifficulty(ctx.atk || 0) }
+    // 守夜人数与防御值决定塔防开局资源：招的人越多，开局越宽裕
+    mission.params = {
+      waves: RAID_WAVES,
+      difficulty: raidDifficulty(ctx.atk || 0),
+      guards: Number.isFinite(ctx.guards) ? ctx.guards : 0,
+      def: Number.isFinite(ctx.def) ? ctx.def : 0
+    }
     mission.goal = `守住 ${RAID_WAVES} 波`
   } else if (kind === 'expedition') {
     mission.params = { targets: ctx.targets || 3 }

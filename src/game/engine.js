@@ -246,7 +246,11 @@ function processRaid(state) {
     resolveRaid(state)
     return
   }
-  state.mission = buildMission('raid', { atk: raidAttack(state) })
+  state.mission = buildMission('raid', {
+    atk: raidAttack(state),
+    guards: effectiveWorkers(state, 'guard'),
+    def: defense(state)
+  })
   pushLog(state, '阴影贴着格子线靠近了。', '守夜的人抓起手边的石块。')
 }
 
@@ -272,7 +276,7 @@ export function triggerEvent(state, size = null) {
   const text = ev.text || (ev.id === 'whisper' ? randomWhisper(state) :
     ev.id === 'notice' ? `第 ${CFG.rect.R0 - rectRadius(state) + 1} 次裁剪完成。` : ev.name)
   state.event.current = { id: ev.id, text }
-  if (ev.once) state.event.done[ev.id] = true
+  // once 标记改到 eventOption 结算时写入：随手关掉弹窗不该永久丢失一次性事件
   pushLog(state, text)
 }
 
@@ -383,6 +387,8 @@ function settle(state) {
 /** 每秒推进游戏时间与冷却；每满 5 秒触发一次结算。用于文字倒计时。 */
 export function advanceSecond(state) {
   if (!state.started || state.ending) return
+  // 自愈：战斗已结束但残留 combat 任务（如旧存档或异常退出）时清掉，避免主循环永久冻结
+  if (state.mission && state.mission.kind === 'combat' && !state.combat && state.mission.ctx && state.mission.ctx.key) state.mission = null
   // 小游戏进行中冻结主游戏时间：玩家在打拳击时，灯不该在背后烧完
   if (state.mission) return
   state.t += 1
@@ -621,6 +627,8 @@ export function eventOption(state, index) {
       break
   }
   if (choice) lines.push(choice)
+  // 只有真正做出选择才把 once 事件记为已完成；未选择（关闭弹窗）保留再次触发机会
+  if (ev && ev.once) state.event.done[cur.id] = true
   state.event.current = null
   pushLog(state, ...lines)
   return true

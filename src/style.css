@@ -760,6 +760,12 @@ body.colorful .corner-dock .auto-btn.on { background: var(--line); color: var(--
   color: var(--muted);
   margin: -8px 0 14px;
 }
+.welcome-origin {
+  font-size: 12px;
+  color: var(--muted);
+  margin: -2px 0 2px;
+  text-align: center;
+}
 .welcome-foot {
   position: absolute;
   left: 0;

@@ -86,7 +86,7 @@ watch(() => props.mission, () => {
         <span class="mission-title">{{ mission.title }}</span>
         <span class="mission-goal">{{ mission.goal }}</span>
         <span class="mission-meter" v-if="progressText">{{ progressText.text }}</span>
-        <button class="mission-exit" @click="forfeit">{{ mission.kind === 'expedition' ? '收兵' : '放弃' }}</button>
+        <button class="mission-exit" @click="forfeit">{{ mission.kind === 'expedition' ? '收兵并结算' : '放弃' }}</button>
       </header>
 
       <div class="rotate-hint" v-if="portraitPhone">请横屏游玩 · 旋转手机后自动继续</div>

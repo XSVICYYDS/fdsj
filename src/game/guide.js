@@ -95,7 +95,7 @@ export function guidePlaces(state) {
     } else if (p.pixel) {
       kind = '颜色'
       detail = '彩色像素包（纯视觉）'
-      obtained = pixels.length >= CFG.discovery.pixelTotal
+      obtained = pixels.includes(p.id)
     } else if (p.ship) {
       kind = '剧情'
       detail = '外星飞船 → 3D 星球'

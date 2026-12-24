@@ -73,8 +73,31 @@
   // ---------- 阶段一：它挡在面前（拳击） ----------
   function bootBoxing() {
     var level = Math.max(1, Math.min(100, num('level', 3)));
+    // 主游戏装备映射：攻击力 → 伤害倍率，生命上限 → 拳击血量，护甲 → 减伤，汤药 → 战斗内用药按钮
+    var atk = Math.max(1, num('atk', 1));
+    var hp = Math.max(1, num('hp', 20));
+    var armor = Math.max(0, num('armor', 0));
+    var potions = Math.max(0, Math.floor(num('potions', 0)));
+    var atkMul = 1 + (atk - 1) * 0.15;
+    var hpScale = Math.max(0.5, hp / 20);
+    var armorCut = Math.min(0.5, armor * 0.03);
+
     var proto = SK.Modes.Boxing.prototype;
     var originalEnd = proto._endMatch;
+    var originalAttack = proto._attack;
+    var originalResolve = proto._resolveHit;
+
+    proto._attack = function (p, type, dmgMul, cdMul) {
+      if (p && p.id === 1) dmgMul = (dmgMul || 1) * atkMul;
+      return originalAttack.call(this, p, type, dmgMul, cdMul);
+    };
+
+    proto._resolveHit = function (attacker, hit) {
+      if (attacker && attacker.id !== 1 && armorCut > 0 && hit && typeof hit.damage === 'number') {
+        hit.damage = hit.damage * (1 - armorCut);
+      }
+      return originalResolve.call(this, attacker, hit);
+    };
 
     proto._endMatch = function (winner) {
       var win = !!(winner && winner.id === 1);
@@ -88,7 +111,39 @@
     };
 
     SK.App.startBoxing({ players: 1, style: 'solo', level: level });
-    send('ready', { level: level });
+
+    // 按主游戏生命上限缩放玩家血量（无甲 120、皮甲 150、铁甲 180）
+    try {
+      var scene = SK.Core.Loop && SK.Core.Loop.top();
+      var p1 = scene && scene.fighters && scene.fighters[0];
+      if (p1) {
+        p1.maxHp = Math.round(120 * hpScale);
+        p1.hp = p1.maxHp;
+      }
+    } catch (e) { /* 忽略 */ }
+
+    // 汤药：战斗内可点一次，回复 35% 生命，用尽后置灰
+    if (potions > 0) {
+      var left = potions;
+      var btn = document.createElement('button');
+      btn.textContent = '汤药 ×' + left;
+      btn.style.cssText = 'position:fixed;right:12px;top:12px;z-index:99999;padding:6px 10px;font-size:12px;' +
+        'background:#1a1420;color:#f5e6c8;border:1px solid #f5e6c8;border-radius:4px;cursor:pointer;';
+      btn.addEventListener('click', function () {
+        if (left <= 0) return;
+        var sc = SK.Core.Loop && SK.Core.Loop.top();
+        var f = sc && sc.fighters && sc.fighters[0];
+        if (!f || f.hp <= 0 || sc.state === 'over') return;
+        left -= 1;
+        f.hp = Math.min(f.maxHp, f.hp + Math.round(f.maxHp * 0.35));
+        btn.textContent = '汤药 ×' + left;
+        if (left <= 0) btn.disabled = true;
+        if (SK.UI && SK.UI.toast) SK.UI.toast('你喝下汤药。');
+      });
+      document.body.appendChild(btn);
+    }
+
+    send('ready', { level: level, atk: atk, hp: hp, armor: armor, potions: potions });
 
     setInterval(function () {
       var scene = SK.Core.Loop && SK.Core.Loop.top();
@@ -122,7 +177,12 @@
     };
 
     game.start('wave', 'canyon', difficulty);
-    send('ready', { waves: target, difficulty: difficulty });
+    // 守夜人数与防御值换算成开局金币：守夜的人越多，开局越宽裕
+    var guards = Math.max(0, Math.floor(num('guards', 0)));
+    var defenseVal = Math.max(0, num('def', 0));
+    var bonusGold = guards * 50 + Math.max(0, Math.round(defenseVal - guards * 2)) * 20;
+    if (bonusGold > 0) game.gold += bonusGold;
+    send('ready', { waves: target, difficulty: difficulty, guards: guards, bonusGold: bonusGold });
 
     setInterval(function () {
       if (!window.__td || ended) return;
@@ -152,6 +212,7 @@
   // ---------- 阶段三：履带碾过灰原（坦克） ----------
   function bootTank() {
     var KEY = 'tankBattleSave_v1';
+    var targets = Math.max(1, Math.floor(num('targets', 3)));
     var baseline = null;
 
     function readSave() {
@@ -162,11 +223,17 @@
       var data = readSave();
       if (!data || !data.stats) return;
       if (baseline === null) baseline = data.stats.kills || 0;
+      var kills = Math.max(0, (data.stats.kills || 0) - baseline);
       send('progress', {
-        kills: Math.max(0, (data.stats.kills || 0) - baseline),
+        kills: kills,
+        targets: targets,
         wins: data.stats.wins || 0,
         battles: data.stats.battles || 0
       });
+      // 击毁数达标即自动结算，不必等玩家手动点「收兵」
+      if (!ended && kills >= targets) {
+        end({ kills: kills, win: true, targets: targets });
+      }
     }
 
     window.addEventListener('fdsj:tank-save', report);

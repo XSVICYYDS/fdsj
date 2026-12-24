@@ -1,5 +1,6 @@
 import { CFG } from './config.js'
 import { OPENING } from './content.js'
+import { MISSION_STAGE } from './mission.js'
 
 export const SAVE_KEY = 'fang-world-save-v1'
 /** 「从头开始」自动备份用的独立槽位，不覆盖主存档 */
@@ -154,12 +155,78 @@ export function saveGame(state) {
  * 读档与导入共用同一条路径，保证 JSON 导入后不会因缺字段崩溃。
  * 返回 null 表示数据不可用（版本不对或结构非法）。
  */
+/** 数值清洗：非有限值回落默认值，并钳制到 [min, max] */
+function safeNum(v, d, min = -Infinity, max = Infinity) {
+  const n = typeof v === 'number' && Number.isFinite(v) ? v : d
+  return Math.max(min, Math.min(max, n))
+}
+
+const DIR_KEYS = ['E', 'S', 'W', 'N']
+
+/** 导入/读档的深度校验：把手工编辑或损坏 JSON 里的畸形字段清洗成可安全结算的形状 */
+function sanitizeState(out) {
+  for (const k of RES_KEYS) out.res[k] = safeNum(out.res[k], 0, 0, 1e6)
+  out.t = safeNum(out.t, 0, 0, 1e9)
+  out.chamberCapBase = safeNum(out.chamberCapBase, CFG.lamp.chamberCap, CFG.lamp.chamberCap, 100)
+  out.chamber = safeNum(out.chamber, 0, 0, 1000)
+  out.hp = safeNum(out.hp, CFG.combat.playerHp, 0, 1000)
+  out.nextResidentId = Math.max(1, Math.round(safeNum(out.nextResidentId, 1, 1, 1e6)))
+  out.frags = Array.isArray(out.frags) ? out.frags.filter((x) => typeof x === 'string') : []
+  out.pixels = Array.isArray(out.pixels) ? out.pixels.filter((x) => typeof x === 'string') : []
+  out.log = Array.isArray(out.log) ? out.log.filter((x) => typeof x === 'string').slice(-8) : [...OPENING]
+  out.people = Array.isArray(out.people)
+    ? out.people.filter((p) => p && typeof p === 'object' && Number.isFinite(p.id)).map((p) => ({
+      id: Math.max(1, Math.round(p.id)),
+      job: typeof p.job === 'string' ? p.job : 'idle',
+      hungerS: safeNum(p.hungerS, 0, 0, 1e9),
+      injuryS: safeNum(p.injuryS, 0, 0, 1e9),
+      sickS: safeNum(p.sickS, 0, 0, 1e9)
+    }))
+    : []
+  for (const k of Object.keys(out.inventory)) out.inventory[k] = safeNum(out.inventory[k], 0, 0, 999)
+  for (const k of Object.keys(out.buildings)) out.buildings[k] = Math.round(safeNum(out.buildings[k], 0, 0, 999))
+  const tr = out.travel
+  tr.x = Math.round(safeNum(tr.x, 0, -1e4, 1e4))
+  tr.y = Math.round(safeNum(tr.y, 0, -1e4, 1e4))
+  tr.steps = safeNum(tr.steps, 0, 0, 1e9)
+  tr.halfFood = safeNum(tr.halfFood, 0, 0, 1)
+  tr.autoTimer = safeNum(tr.autoTimer, 0, 0, 1e9)
+  tr.mileage = safeNum(tr.mileage, 0, 0, 1e6)
+  tr.tripCores = Math.max(0, Math.round(safeNum(tr.tripCores, 0, 0, 1e6)))
+  tr.lastDir = DIR_KEYS.includes(tr.lastDir) ? tr.lastDir : null
+  tr.autoPath = Array.isArray(tr.autoPath) ? tr.autoPath.filter((d) => DIR_KEYS.includes(d)) : []
+  tr.visited = Array.isArray(tr.visited) ? tr.visited.filter((x) => typeof x === 'string') : []
+  tr.tripFrags = Array.isArray(tr.tripFrags) ? tr.tripFrags.filter((x) => typeof x === 'string') : []
+  tr.outposts = Array.isArray(tr.outposts)
+    ? tr.outposts.filter((o) => o && Number.isFinite(o.x) && Number.isFinite(o.y)).map((o) => ({
+      x: Math.round(o.x), y: Math.round(o.y), rested: o.rested === true
+    }))
+    : []
+  for (const k of Object.keys(tr.bag)) tr.bag[k] = safeNum(tr.bag[k], 0, 0, 1e6)
+  // 事件弹窗：非法结构直接丢弃，避免读档后卡在无法关闭的弹窗上
+  if (out.event.current && (typeof out.event.current !== 'object' || typeof out.event.current.id !== 'string')) {
+    out.event.current = null
+  }
+  out.event.done = out.event.done && typeof out.event.done === 'object' ? out.event.done : {}
+  // 任务：kind 必须在白名单内，params 必须是对象，否则整体清空（主循环会因此解冻）
+  const m = out.mission
+  if (!m || typeof m !== 'object' || !MISSION_STAGE[m.kind] || !m.params || typeof m.params !== 'object') {
+    out.mission = null
+  }
+  // 战斗：敌人必须是已知敌种
+  const c = out.combat
+  if (!c || typeof c !== 'object' || !CFG.combat.enemies[c.key]) {
+    out.combat = null
+  }
+  return out
+}
+
 export function normalizeSave(savedRaw) {
   if (!savedRaw || typeof savedRaw !== 'object' || Array.isArray(savedRaw)) return null
   const saved = migrate(savedRaw)
   if (saved.v !== 1) return null
   const base = createInitialState()
-  return {
+  const out = {
     ...base, ...saved,
     res: { ...base.res, ...saved.res },
     cd: { ...base.cd, ...saved.cd },
@@ -188,6 +255,7 @@ export function normalizeSave(savedRaw) {
     pixels: Array.isArray(saved.pixels) ? saved.pixels : base.pixels,
     log: Array.isArray(saved.log) ? saved.log : base.log
   }
+  return sanitizeState(out)
 }
 
 export function loadGame() {

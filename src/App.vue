@@ -175,7 +175,7 @@ const villageTier = computed(() => {
 const villageBuildings = computed(() => Object.keys(CFG.buildings)
   .filter((k) => s.buildings[k] > 0)
   .map((k) => ({ key: k, name: CFG.buildings[k].name, n: s.buildings[k] })))
-const ITEM_NAMES = { spear: '木矛', ironSpear: '铁矛', cleaver: '裁刀', hideArmor: '皮甲', ironArmor: '铁甲', potion: '汤药' }
+const ITEM_NAMES = { spear: '木矛', ironSpear: '铁矛', cleaver: '裁刀', sword: '剑', hideArmor: '皮甲', ironArmor: '铁甲', potion: '汤药', pack: '背架' }
 const equipmentRows = computed(() => Object.keys(ITEM_NAMES)
   .filter((k) => s.inventory[k] > 0)
   .map((k) => ({ key: k, name: ITEM_NAMES[k], n: s.inventory[k] })))
@@ -639,8 +639,9 @@ function importJson(event) {
     lastSavedAt = s.t
     resetAutoSave()
     saveTick.value += 1
-    tab.value = 'room'
-    travelOpen.value = s.travel.x !== 0 || s.travel.y !== 0 || s.travel.autoPath.length > 0
+    const away = s.travel.x !== 0 || s.travel.y !== 0
+    tab.value = away ? 'travel' : 'room'
+    travelOpen.value = away || s.travel.autoPath.length > 0
     resetOverlays()
     settingsMsg.value = `已导入存档：第 ${Math.floor(s.t / 60) + 1} 分钟。`
     if (typeof document !== 'undefined') document.body.classList.toggle('colorful', !!(s.flags.pixelColor || s.flags.planet3d))
@@ -689,8 +690,9 @@ function restoreBackup() {
   lastSavedAt = s.t
   resetAutoSave()
   saveTick.value += 1
-  tab.value = 'room'
-  travelOpen.value = s.travel.x !== 0 || s.travel.y !== 0 || s.travel.autoPath.length > 0
+  const awayBackup = s.travel.x !== 0 || s.travel.y !== 0
+  tab.value = awayBackup ? 'travel' : 'room'
+  travelOpen.value = awayBackup || s.travel.autoPath.length > 0
   resetOverlays()
   if (typeof document !== 'undefined') {
     document.body.classList.toggle('colorful', !!(s.flags.pixelColor || s.flags.planet3d))
@@ -720,7 +722,7 @@ function onUiClick(e) {
 // 页面可见性：隐藏时停掉 1 秒心跳并暂停音乐，减少后台唤醒与耗电；
 // 回到前台时按真实经过时间一次性补算，游戏节奏与一直开着完全一致。
 // 补算上限 600 游戏秒（10 分钟），防止切后台过夜后一次性结算造成卡顿；
-// 超出部分按上限丢弃，与浏览器后台节流时段的处理保持一致。
+// 2 倍速下每秒推进 2 游戏秒，因此按倍速折算成现实秒，保证游戏秒口径始终 <= 600。
 let hiddenAt = 0
 const CATCHUP_CAP_S = 600
 function onVisibility() {
@@ -737,7 +739,8 @@ function onVisibility() {
   const elapsed = Math.floor((Date.now() - hiddenAt) / 1000)
   hiddenAt = 0
   if (elapsed < 2) return           // 短暂切换不补算，避免与常驻心跳重复推进
-  const steps = s.offlinePause ? 0 : Math.min(elapsed, CATCHUP_CAP_S)
+  const capReal = Math.ceil(CATCHUP_CAP_S / (s.speed === 2 ? 2 : 1))
+  const steps = s.offlinePause ? 0 : Math.min(elapsed, capReal)
   // 欢迎主页打开时游戏冻结，后台补算也跳过
   if (scene.value !== 'game') return
   if (steps <= 0) return
@@ -760,6 +763,8 @@ onMounted(() => {
   // 未解锁的页签不显示入口；深链命中未解锁页时回落到生火间
   if (tab.value === 'hall' && !s.flags.visitor) tab.value = 'room'
   if (tab.value === 'travel' && !s.flags.stake) tab.value = 'room'
+  // 读档时若人已在野外，页签直接落在「漫漫尘途」，与左侧叙事保持一致
+  if (inField.value && s.flags.stake && !requested) tab.value = 'travel'
   window.addEventListener('keydown', onKeydown)
   document.addEventListener('click', onUiClick)
   music.attach(document.getElementById('bgm'))
@@ -1415,10 +1420,9 @@ function onMissionFinish(payload) {
         <!-- 两个开始选项 -->
         <div class="welcome-starts" v-if="!assistChoice">
           <button v-if="s.started" class="adr-btn primary wide" @click="resumeGame">继续上次进度</button>
-          <button class="adr-btn wide" @click="startAsVeteran">
-            我玩过<a class="adr-link" href="https://adarkroom.doublespeakgames.com/"
-              target="_blank" rel="noopener noreferrer" @click.stop>小黑屋</a>，直接开始
-          </button>
+          <button class="adr-btn wide" @click="startAsVeteran">我玩过《小黑屋》，直接开始</button>
+          <p class="welcome-origin">来处：<a class="adr-link" href="https://adarkroom.doublespeakgames.com/"
+            target="_blank" rel="noopener noreferrer" @click.stop>小黑屋</a></p>
           <button class="adr-btn wide" @click="chooseFirstTimer">我第一次玩</button>
         </div>
         <!-- 第一次玩：选择是否开启辅助模式 -->
