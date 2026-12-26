@@ -79,6 +79,19 @@ const resRows = computed(() => RES_KEYS.map((k) => {
   const cap = resourceCap(s, k)
   return { key: k, name: RES_NAMES[k], n: s.res[k], cap }
 }).filter((r) => r.n > 0))
+// U1-a：辅助模式下，尚未拥有的关键资源以淡色「0」显示并附获取途径，避免「一个干粮都没有」的困惑
+const KEY_RES_TIPS = {
+  raw: '陷阱每 3 分钟产 1 份；采集也有小概率捡到',
+  food: '建灶：生料 2 + 柴薪 1 → 干粮 4；灶需要方木 20 + 方石 10',
+  iron: '掘铁岗位、锈井 (12,-6) 或哑商交易',
+  stone: '采石岗位（需 3 人）或石堆 (16,4)'
+}
+const assistHintsVisible = computed(() => !s.immersion && s.assist?.fade !== false)
+const keyZeroRows = computed(() => assistHintsVisible.value
+  ? Object.entries(KEY_RES_TIPS)
+    .filter(([k]) => (s.res[k] || 0) <= 0)
+    .map(([k, tip]) => ({ key: k, name: RES_NAMES[k], tip }))
+  : [])
 const bagRows = computed(() => [...RES_KEYS, 'frag', 'core']
   .filter((k) => s.travel.bag[k] > 0)
   .map((k) => ({ key: k, name: RES_NAMES[k] || (k === 'frag' ? '残片' : '界桩核心'), n: s.travel.bag[k] })))
@@ -101,7 +114,7 @@ const buildings = computed(() => buildingKeys.value.map((key) => {
   const def = CFG.buildings[key]
   const cost = buildingCost(s, key)
   const costText = Object.entries(cost).map(([k, v]) => `${RES_NAMES[k]}${v}`).join(' + ')
-  return { key, name: def.name, count: s.buildings[key], max: def.max, costText,
+  return { key, name: def.name, desc: def.desc || '', count: s.buildings[key], max: def.max, costText,
     full: s.buildings[key] >= def.max, afford: canAfford(s, cost), lack: shortage(cost),
     visible: buildingVisible(s, key, cost) }
 }).filter((b) => b.visible))
@@ -111,8 +124,11 @@ const crafts = computed(() => craftKeys.map((key) => {
   const cost = key === 'pack'
     ? { fiber: Math.floor(c.cost.fiber * c.mult ** s.inventory.pack) }
     : c.cost
+  // U4：制造按钮补攻击/防御数值小字（辅助模式可见）
+  const statText = c.atk ? `攻 +${c.atk}` : c.def ? `防 +${c.def}` :
+    key === 'sword' ? '攻 +7 · 解锁射击' : key === 'tank' ? '解锁远征' : ''
   return {
-    key, name: c.name,
+    key, name: c.name, desc: c.desc || '', statText,
     costText: Object.entries(cost).map(([k, v]) => `${RES_NAMES[k]}${v}`).join(' + '),
     full: (key === 'pack' && s.inventory.pack >= c.max) || (key === 'tank' && s.flags.tank),
     afford: canAfford(s, cost), lack: shortage(cost)
@@ -129,7 +145,12 @@ const visitedPOIs = computed(() => s.travel.visited.map((id) => {
 const currentEvent = computed(() => {
   if (!s.event.current) return null
   const ev = EVENTS.find((e) => e.id === s.event.current.id)
-  return { id: s.event.current.id, text: s.event.current.text, options: ev?.options || ['知道了'] }
+  const isMerchant = s.event.current.id === 'merchant'
+  const offers = isMerchant ? (s.event.current.offers || CFG.merchant.offers) : []
+  const options = isMerchant
+    ? [...offers.map((o) => o.label), s.event.current.leave || CFG.merchant.leave]
+    : (ev?.options || ['知道了'])
+  return { id: s.event.current.id, text: s.event.current.text, options, offers }
 })
 const merchantEvent = computed(() => currentEvent.value?.id === 'merchant' ? currentEvent.value : null)
 // 模态事件：哑商仍在第三栏购买区，其余事件走居中弹窗
@@ -137,12 +158,12 @@ const modalEvent = computed(() => {
   const ev = currentEvent.value
   return ev && ev.id !== 'merchant' ? ev : null
 })
-// 哑商报价：成本取自 CFG.merchant，与结算、文案同源；付不起的条目置灰
+// 哑商报价：从事件自带 offers 单一数据源读取，与结算、价签同源；付不起的条目置灰
 const merchantOptions = computed(() => {
   if (!merchantEvent.value) return []
   return merchantEvent.value.options.map((text, i) => {
-    const offer = CFG.merchant.offers[i]
-    return { text, ok: !offer || canAfford(s, offer.cost) }
+    const offer = merchantEvent.value.offers[i]
+    return { text, ok: !offer || canAfford(s, offer.cost), note: offer?.note || '' }
   })
 })
 const enemyName = computed(() => s.combat ? CFG.combat.enemies[s.combat.key].name : '')
@@ -175,11 +196,15 @@ const villageTier = computed(() => {
 const villageBuildings = computed(() => Object.keys(CFG.buildings)
   .filter((k) => s.buildings[k] > 0)
   .map((k) => ({ key: k, name: CFG.buildings[k].name, n: s.buildings[k] })))
-const ITEM_NAMES = { spear: '木矛', ironSpear: '铁矛', cleaver: '裁刀', sword: '剑', hideArmor: '皮甲', ironArmor: '铁甲', potion: '汤药', pack: '背架' }
+const ITEM_NAMES = { spear: '木矛', boneFork: '骨叉', ironSpear: '铁矛', cleaver: '裁刀', sword: '剑', boneArmor: '骨甲', hideArmor: '皮甲', ironArmor: '铁甲', potion: '汤药', pack: '背架' }
 const equipmentRows = computed(() => Object.keys(ITEM_NAMES)
   .filter((k) => s.inventory[k] > 0)
-  .map((k) => ({ key: k, name: ITEM_NAMES[k], n: s.inventory[k] })))
-const armorName = computed(() => s.inventory.ironArmor > 0 ? '铁甲' : s.inventory.hideArmor > 0 ? '皮甲' : '空')
+  .map((k) => {
+    const stat = CFG.crafts[k]?.atk ? `攻+${CFG.crafts[k].atk}` : CFG.crafts[k]?.def ? `防+${CFG.crafts[k].def}` : ''
+    return { key: k, name: ITEM_NAMES[k], n: s.inventory[k], stat }
+  }))
+const armorName = computed(() => s.inventory.ironArmor > 0 ? '铁甲' :
+  s.inventory.hideArmor > 0 ? '皮甲' : s.inventory.boneArmor > 0 ? '骨甲' : '空')
 const BAG_NAMES = { ...RES_NAMES, frag: '残片', core: '核心' }
 const supplyRows = computed(() => BAG_KEYS
   .filter((k) => (s.travel.bag[k] || 0) > 0)
@@ -441,37 +466,43 @@ const places = computed(() => guidePlaces(s))
 // 默认只展示下一项；地点图鉴收在二级视图里，需要时再展开。
 const guideView = ref('next')
 const summaryText = computed(() => guideSummary(s, plan.value))
+// F-05：顶栏进度条改为「阶段目标完成度」，天数退居辅助信息（360 天量级与 500 格不匹配）
+const stagePct = computed(() => Math.min(100, Math.round((plan.value.filter((x) => x.done).length / plan.value.length) * 100)))
+const stageLabel = computed(() => {
+  const next = plan.value.find((x) => !x.done)
+  return next ? next.title : '已通关'
+})
 const filteredPlaces = computed(() => {
   if (placeFilter.value === 'todo') return places.value.filter((p) => !p.visited && !p.obtained)
   if (placeFilter.value === 'all') return places.value
   return places.value.filter((p) => p.kind === placeFilter.value)
 })
-// 辅助渐弱：按当前强度改写地点坐标显示与详情提示
-const displayPlaces = computed(() => filteredPlaces.value.map((p) => ({
-  ...p,
-  shown: assistLevel.value >= 2 ? `(${p.x},${p.y})` : assistLevel.value === 1 ? `约${dist(p.x, p.y)}步外` : (p.x > 0 ? '东' : p.x < 0 ? '西' : p.y > 0 ? '南' : p.y < 0 ? '北' : '此处'),
-  softDetail: softenHint(p.detail, p.x, p.y, assistLevel.value),
-  canGo: assistReady.value && !p.obtained
-})))
+// U7/U8：一键前往以「空间折跃」研究为主门槛，辅助渐弱退居坐标精度/纤维成本层；
+// 每个不可用按钮都给出行内原因，不再把解释写进永远不可达的 settingsMsg。
+const displayPlaces = computed(() => filteredPlaces.value.map((p) => {
+  let goReason = ''
+  if (p.obtained) goReason = '已取得'
+  else if (s.immersion) goReason = '沉浸模式已关闭一键前往（设置里可关）'
+  else if (!s.tech?.warp) goReason = '需空间折跃'
+  else if (assistLevel.value === 0) goReason = '极简 · 需自己找'
+  else if (!assistReady.value) goReason = `纤维不足（需 ${assistPrice.value}）`
+  return {
+    ...p,
+    shown: assistLevel.value >= 2 ? `(${p.x},${p.y})` : assistLevel.value === 1 ? `约${dist(p.x, p.y)}步外` : (p.x > 0 ? '东' : p.x < 0 ? '西' : p.y > 0 ? '南' : p.y < 0 ? '北' : '此处'),
+    softDetail: softenHint(p.detail, p.x, p.y, assistLevel.value),
+    canGo: !goReason,
+    goReason
+  }
+}))
 function openGuide() {
   settingsOpen.value = false
   guideView.value = 'next'
   guideOpen.value = true
 }
 function closeGuide() { guideOpen.value = false }
-/** 一键前往：切到出行页并写入 autoPath；走格子、耗粮、遇事件全部沿用原规则 */
+/** 一键前往：解锁空间折跃后，切到出行页并写入 autoPath；走格子、耗粮、遇事件全部沿用原规则 */
 function gotoPlace(p) {
-  // 已取得的地点不再提供一键前往，避免白跑一趟。
-  if (p.obtained) return
-  // 沉浸模式下不提供一键前往，保留自己找路的未知感
-  if (s.immersion) return
-  // 辅助渐弱：强度为 0 时不再提供一键前往；否则付出纤维后寻路。
-  if (!canUseAssist(s)) {
-    settingsMsg.value = assistLevel.value === 0
-      ? '辅助已衰减到极简：只能靠方向自己找了。'
-      : '纤维不够，付不起这次指路的代价。'
-    return
-  }
+  if (!p.canGo) return
   consumeAssist(s)
   saveGame(s)
   closeGuide()
@@ -483,6 +514,11 @@ function openSettings() {
   guideOpen.value = false
   settingsMsg.value = ''
   settingsOpen.value = true
+  // F-04：打开时重置滚动到顶部，避免停在面板中部
+  requestAnimationFrame(() => {
+    const panel = document.querySelector('.settings-panel')
+    if (panel) panel.scrollTop = 0
+  })
 }
 function closeSettings() {
   settingsOpen.value = false
@@ -597,6 +633,87 @@ function toggleFixedSeed() {
   s.fixedSeed = !s.fixedSeed
   saveGame(s)
   playSfx('tap')
+}
+/** 叙事强度：致命事件默认关闭，开启后火灾/瘟疫/战争可造成居民死亡 */
+function toggleNarrativeDanger() {
+  s.narrativeDanger = !s.narrativeDanger
+  saveGame(s)
+  playSfx('tap')
+}
+
+// U1-a：干粮动态状态行（与 engine.processEating 的 180 秒周期同源）
+const nextEatSec = computed(() => Math.max(0, 180 - (s.acc?.eat || 0)))
+const foodStatusText = computed(() =>
+  `干粮 ${s.res.food} 份 · 下一次进食约 ${nextEatSec.value} 秒 · 灶：生料 2 + 柴薪 1 → 干粮 4` +
+  (s.buildings.stove > 0 ? `（已建 ${s.buildings.stove} 座）` : '（先建陷阱与灶，否则居民会饿走）')
+)
+
+// U3：材料图鉴，按是否已解锁标注，与辅助提示/干粮状态行共用同一套获取链口径
+const MATERIAL_GUIDE = {
+  fuel: { source: '拾掇 / 采集 / 拾柴岗位', gate: '开局即有' },
+  wood: { source: '拾掇 / 采集 / 柴堆', gate: '开局即有' },
+  fiber: { source: '拾掇 / 采集 / 陷阱副产', gate: '开局即有' },
+  stone: { source: '采石岗位（需 3 人）/ 石堆 (16,4)', gate: '访客后' },
+  iron: { source: '掘铁岗位（需工坊）/ 锈井 (12,-6) / 哑商', gate: '工坊后' },
+  raw: { source: '陷阱（每 3 分钟约 1 份）/ 采集 10% 概率', gate: '建陷阱后' },
+  food: { source: '灶：生料 2 + 柴薪 1 → 干粮 4', gate: '建灶后' }
+}
+const materialGuide = computed(() => RES_KEYS.map((k) => {
+  const g = MATERIAL_GUIDE[k]
+  const unlocked = k === 'fuel' || k === 'wood' || k === 'fiber' ||
+    (k === 'stone' && s.people.length >= CFG.jobUnlock.stone) ||
+    (k === 'iron' && !!s.flags.workshop) ||
+    (k === 'raw' && s.buildings.trap > 0) ||
+    (k === 'food' && s.buildings.stove > 0)
+  return { key: k, name: RES_NAMES[k], n: s.res[k], cap: resourceCap(s, k), ...g, unlocked }
+}))
+
+// U8：空间折跃研究状态与入口
+const techCfg = CFG.tech.warp
+const techVisited = computed(() => (s.travel.visited || []).length)
+const techReady = computed(() => s.buildings.survey >= 1 && !!s.flags.workshop &&
+  techVisited.value >= techCfg.visitedPOIs && canAfford(s, techCfg.cost))
+const techPct = computed(() => Math.min(100, Math.round(((s.tech?.progress || 0) / techCfg.researchS) * 100)))
+function startWarpResearch() {
+  act('research', 'warp')
+}
+
+// U2：统一提示浮层（桌面悬停 / 移动端长按 450ms），辅助模式门控，沉浸模式不放
+const tip = reactive({ on: false, text: '', x: 0, y: 0 })
+let tipTimer = null
+let tipLongPress = false
+function showTip(text, e) {
+  if (!assistHintsVisible.value || !text) return
+  const r = e?.currentTarget?.getBoundingClientRect?.()
+  tip.text = text
+  tip.x = r ? Math.min(Math.max(10, r.left), Math.max(10, window.innerWidth - 240)) : 20
+  tip.y = r ? Math.min(r.bottom + 6, Math.max(10, window.innerHeight - 90)) : 20
+  tip.on = true
+}
+function hideTip() { if (!tipLongPress) tip.on = false }
+function onTipEnter(e, text) { showTip(text, e) }
+function onTipLeave() { hideTip() }
+function onTipTouchStart(e, text) {
+  if (!assistHintsVisible.value || !text) return
+  tipLongPress = false
+  if (tipTimer) clearTimeout(tipTimer)
+  tipTimer = setTimeout(() => { tipLongPress = true; showTip(text, e) }, 450)
+}
+function blockClickOnce(e) {
+  e.preventDefault()
+  e.stopPropagation()
+  document.removeEventListener('click', blockClickOnce, true)
+}
+function onTipTouchEnd() {
+  if (tipTimer) { clearTimeout(tipTimer); tipTimer = null }
+  if (tipLongPress) {
+    // 长按只显示提示，阻止随后可选的 click 误触建造/制造
+    setTimeout(() => document.addEventListener('click', blockClickOnce, true), 0)
+    setTimeout(() => { tipLongPress = false; tip.on = false }, 900)
+  }
+}
+function onTipTouchMove() {
+  if (tipTimer) { clearTimeout(tipTimer); tipTimer = null }
 }
 function onSettingsKeydown(e) {
   if (e.key !== 'Escape') return
@@ -926,7 +1043,9 @@ function skipChapter() {
 // ---- 开场视频：欢迎页点开始后播放，播完接方格场景 ----
 const videoIntro = reactive({ on: false })
 const videoRef = ref(null)
-const videoSrc = typeof document !== 'undefined' && document.getElementById('intro-video')?.src ? document.getElementById('intro-video').src : './video/intro.mp4'
+const videoSrc = typeof document !== 'undefined'
+  ? (document.getElementById('intro-video')?.getAttribute('data-src') || './video/intro.mp4')
+  : './video/intro.mp4'
 let videoTimer = null
 
 // ---- 方格场景：白底方格 + 中间一个方框角色，视频结束后播放，收场进入游戏 ----
@@ -963,12 +1082,14 @@ function enterGame() {
 function playVideoIntro() {
   if (reducedMotion()) { playGridScene(); return }
   const el = document.getElementById('intro-video')
-  if (!el || !el.src) { playGridScene(); return }
+  if (!el || !videoSrc) { playGridScene(); return }
   videoIntro.on = true
   requestAnimationFrame(() => {
     const v = videoRef.value
     if (!v) { finishVideo(); return }
     try {
+      // 进入视频场景才赋 src 并 load()，首屏不承担 955 KB 的视频下载
+      if (!v.src) { v.src = videoSrc; v.load() }
       v.currentTime = 0
       v.muted = true
       const p = v.play()
@@ -1467,8 +1588,8 @@ function onMissionFinish(payload) {
 
     <!-- A00 开场视频：新档先播，点击或播完自动进入文字动画 -->
     <div v-if="videoIntro.on" class="video-layer" data-sfx="tap" @click="finishVideo" title="点击跳过">
-      <video ref="videoRef" class="intro-video" autoplay muted playsinline preload="auto"
-        @ended="finishVideo" :src="videoSrc"></video>
+      <video ref="videoRef" class="intro-video" autoplay muted playsinline preload="none"
+        @ended="finishVideo"></video>
       <span class="video-skip">点击跳过</span>
     </div>
 
@@ -1643,8 +1764,8 @@ function onMissionFinish(payload) {
           </div>
           <div class="auto-hint" v-if="s.auto.enabled">L 倾听 · G 采集 · X 拾掇</div>
           <div class="auto-flash" v-if="autoFlash">{{ autoFlash }}</div>
-          <div class="cal-bar" :title="'全程进度 ' + cal.pct + '% · 剩余 ' + cal.remain">
-            <div class="cal-bar-fill" :style="{ width: cal.pct + '%' }"></div>
+          <div class="cal-bar" :title="'阶段目标：' + stageLabel + ' · ' + stagePct + '% · 第 ' + cal.day + '/' + cal.totalDays + ' 天'">
+            <div class="cal-bar-fill" :style="{ width: stagePct + '%' }"></div>
           </div>
 
           <div class="outcome-line" v-if="outcome" :key="outcomeSeq" @click="clearOutcome" title="点击收起">
@@ -1673,7 +1794,10 @@ function onMissionFinish(payload) {
               <template v-if="buildings.length">
                 <h3 class="col-title">建筑物：</h3>
                 <div class="btn-stack">
-                  <button v-for="b in buildings" :key="b.key" class="adr-btn build-btn" :disabled="b.full || !b.afford" @click="act('build', b.key)">
+                  <button v-for="b in buildings" :key="b.key" class="adr-btn build-btn" :disabled="b.full || !b.afford" @click="act('build', b.key)"
+                    :title="assistHintsVisible ? b.desc : ''"
+                    @pointerenter="onTipEnter($event, b.desc)" @pointerleave="onTipLeave"
+                    @touchstart.passive="onTipTouchStart($event, b.desc)" @touchend="onTipTouchEnd" @touchmove="onTipTouchMove">
                     <span class="btn-main"><span>{{ b.name }}</span><span v-if="b.count" class="btn-count">×{{ b.count }}</span></span>
                     <span class="btn-cost" :class="{ lack: !b.afford && !b.full }">{{ b.full ? '已满' : b.costText + b.lack }}</span>
                   </button>
@@ -1685,14 +1809,17 @@ function onMissionFinish(payload) {
               <template v-if="s.flags.visitor || s.flags.workshop">
                 <h3 class="col-title">制造：</h3>
                 <div class="btn-stack">
-                  <button v-if="s.flags.visitor" class="adr-btn" @click="act('whittle')" :disabled="s.cd.whittle > 0" :class="{ cooling: s.cd.whittle > 0 }" :style="{ '--cd-pct': cdPct('whittle') + '%' }">
+                  <button v-if="s.flags.visitor" class="adr-btn" @click="act('whittle')" :disabled="s.cd.whittle > 0" :class="{ cooling: s.cd.whittle > 0 }" :style="{ '--cd-pct': cdPct('whittle') + '%' }" title="攻 +2（含基础共 3），前期基础武器">
                     <span>削制木矛{{ cooldown('whittle') }}</span>
-                    <span class="btn-cost">方木5</span>
+                    <span class="btn-cost">方木5 <template v-if="assistHintsVisible">· 攻+2</template></span>
                   </button>
                   <template v-if="s.flags.workshop">
-                    <button v-for="c in crafts" :key="c.key" class="adr-btn" :disabled="c.full || !c.afford || s.cd.craft > 0" @click="act('craft', c.key)" :class="{ cooling: s.cd.craft > 0 }" :style="{ '--cd-pct': cdPct('craft') + '%' }">
+                    <button v-for="c in crafts" :key="c.key" class="adr-btn" :disabled="c.full || !c.afford || s.cd.craft > 0" @click="act('craft', c.key)" :class="{ cooling: s.cd.craft > 0 }" :style="{ '--cd-pct': cdPct('craft') + '%' }"
+                      :title="assistHintsVisible ? c.desc : ''"
+                      @pointerenter="onTipEnter($event, c.desc)" @pointerleave="onTipLeave"
+                      @touchstart.passive="onTipTouchStart($event, c.desc)" @touchend="onTipTouchEnd" @touchmove="onTipTouchMove">
                       <span>{{ c.name }}{{ s.cd.craft > 0 ? cooldown('craft') : '' }}</span>
-                      <span class="btn-cost" :class="{ lack: !c.afford && !c.full }">{{ c.full ? '已满' : c.costText + c.lack }}</span>
+                      <span class="btn-cost" :class="{ lack: !c.afford && !c.full }">{{ c.full ? '已满' : c.costText + c.lack }}<template v-if="assistHintsVisible && c.statText"> · {{ c.statText }}</template></span>
                     </button>
                   </template>
                 </div>
@@ -1700,11 +1827,14 @@ function onMissionFinish(payload) {
             </div>
 
             <div class="col">
-              <template v-if="merchantEvent">
+              <template v-if="merchantEvent || s.merchantStay">
                 <h3 class="col-title">购买：</h3>
                 <div class="btn-stack">
-                  <p class="small">{{ merchantEvent.text }}</p>
-                  <button v-for="(opt, i) in merchantOptions" :key="i" class="adr-btn" :disabled="!opt.ok" @click="act('event', i)">{{ opt.text }}</button>
+                  <p class="small">{{ merchantEvent ? merchantEvent.text : '哑商还在灰原边缘等着，货单每天换一批。' }}</p>
+                  <button v-if="!merchantEvent && s.merchantStay" class="adr-btn" @click="act('openMerchant')">与哑商交易</button>
+                  <template v-if="merchantEvent">
+                    <button v-for="(opt, i) in merchantOptions" :key="i" class="adr-btn" :disabled="!opt.ok" @click="act('event', i)">{{ opt.text }}<span v-if="opt.note" class="btn-cost"> · {{ opt.note }}</span></button>
+                  </template>
                 </div>
               </template>
               <h3 class="col-title action-title">动作：</h3>
@@ -1728,6 +1858,7 @@ function onMissionFinish(payload) {
                 </div>
               </div>
               <p class="small" v-if="!s.people.some((p) => p.job === 'idle')">没有空闲的居民。</p>
+              <p class="small">{{ foodStatusText }}</p>
               <p class="small">居民会饿。干粮见底时，他们会走。</p>
             </div>
             <div class="col">
@@ -1897,13 +2028,16 @@ function onMissionFinish(payload) {
             <div class="box-title"><span>村落</span><span>人口 {{ s.people.length }}/{{ housingCap(s) }}</span></div>
             <div class="inv-row" v-for="b in villageBuildings" :key="b.key"><span>{{ b.name }}</span><span>{{ b.n }}</span></div>
           </div>
-          <div class="box" v-if="resRows.length">
+          <div class="box" v-if="resRows.length || keyZeroRows.length">
             <div class="box-title"><span>库存</span><span></span></div>
             <div class="inv-row" v-for="r in resRows" :key="r.key"><span>{{ r.name }}</span><span>{{ r.n }}</span></div>
+            <div class="inv-row zero-res" v-for="r in keyZeroRows" :key="'z-' + r.key" :title="r.tip">
+              <span>{{ r.name }} 0</span><span class="zero-tip">{{ r.tip }}</span>
+            </div>
           </div>
           <div class="box" v-if="equipmentRows.length">
             <div class="box-title"><span>武器</span><span></span></div>
-            <div class="inv-row" v-for="e in equipmentRows" :key="e.key"><span>{{ e.name }}</span><span>{{ e.n }}</span></div>
+            <div class="inv-row" v-for="e in equipmentRows" :key="e.key"><span>{{ e.name }}<template v-if="assistHintsVisible && e.stat"> · {{ e.stat }}</template></span><span>{{ e.n }}</span></div>
           </div>
         </aside>
       </div>
@@ -1940,124 +2074,141 @@ function onMissionFinish(payload) {
           <button data-sfx="tap" class="settings-close" @click="closeSettings">×</button>
         </div>
 
-        <div class="settings-row">
-          <span>时间倍速</span>
-          <button data-sfx="tap" class="opt-btn" @click="toggleSpeed">{{ s.speed }}× （点击切换 1× / 2×）</button>
-        </div>
-        <div class="settings-row">
-          <span>自动接管</span>
-          <button data-sfx="tap" class="opt-btn" :class="{ on: s.auto.enabled }" @click="toggleAuto">{{ s.auto.enabled ? '开' : '关' }}</button>
-        </div>
-        <p class="settings-note">开启后按勾选自动循环：冷却一走完就再次点击，拾掇 / 倾听 / 采集不停歇。手动键 L 倾听 · G 采集 · X 拾掇仍可用。</p>
-        <div class="settings-row">
-          <span>循环动作</span>
-          <span class="settings-vol">
-            <button v-for="a in AUTO_LOOP_ACTIONS" :key="a" class="opt-btn vol-btn"
-              :class="{ on: s.auto.actions && s.auto.actions[a] !== false }" @click="onToggleAutoAction(a)">{{ AUTO_LOOP_LABEL[a] }}</button>
-          </span>
-        </div>
-        <div class="settings-row">
-          <span>自动添柴线</span>
-          <span class="settings-vol">
-            <button v-for="n in 6" :key="n" class="opt-btn vol-btn"
-              :class="{ on: (s.auto.feedThreshold || 3) === n }" @click="onSetFeedThreshold(n)">{{ n }}</button>
-          </span>
-        </div>
-        <p class="settings-note">有守夜人时，灯膛余量降到该值即自动添柴；仍受添柴冷却与柴薪库存约束，数值不变。</p>
-        <div class="settings-row">
-          <span>辅助渐弱</span>
-          <button class="opt-btn" :class="{ on: s.assist && s.assist.fade !== false }" @click="toggleAssistFade">{{ (s.assist && s.assist.fade !== false) ? '开' : '关' }}</button>
-        </div>
-        <p class="settings-note">辅助随使用与进度渐弱，指路需消耗纤维；当前强度「{{ assistName }}」，每次耗 {{ assistPrice }} 纤维。关闭后恒为精确。</p>
-        <div class="settings-row">
-          <span>沉浸模式</span>
-          <button class="opt-btn" :class="{ on: s.immersion }" @click="toggleImmersion">{{ s.immersion ? '开' : '关' }}</button>
-        </div>
-        <p class="settings-note">开启后收起「下一步」精确解法与一键前往，只保留状态与日志，自己看路。</p>
-        <div class="settings-row">
-          <span>离开即暂停</span>
-          <button class="opt-btn" :class="{ on: s.offlinePause }" @click="toggleOfflinePause">{{ s.offlinePause ? '开' : '关' }}</button>
-        </div>
-        <p class="settings-note">开启后切到后台或锁屏不补算时间；关闭则回到前台按离开时长补算（最多 10 分钟）。</p>
-        <div class="settings-row">
-          <span>固定种子</span>
-          <button class="opt-btn" :class="{ on: s.fixedSeed }" @click="toggleFixedSeed">{{ s.fixedSeed ? '开' : '关' }}</button>
-        </div>
-        <p class="settings-note">关闭时每个新档随机种子；开启后固定为 20261129，便于速通与复现。</p>
+        <!-- F-04：按「节奏 / 辅助 / 音画 / 存档」四组折叠，打开时重置滚动到顶部 -->
+        <details class="settings-group" open>
+          <summary>节奏 · 倍速与自动接管</summary>
+          <div class="settings-row">
+            <span>时间倍速</span>
+            <button data-sfx="tap" class="opt-btn" @click="toggleSpeed">{{ s.speed }}× （点击切换 1× / 2×）</button>
+          </div>
+          <div class="settings-row">
+            <span>自动接管</span>
+            <button data-sfx="tap" class="opt-btn" :class="{ on: s.auto.enabled }" @click="toggleAuto">{{ s.auto.enabled ? '开' : '关' }}</button>
+          </div>
+          <p class="settings-note">开启后按勾选自动循环：冷却一走完就再次点击，拾掇 / 倾听 / 采集不停歇。手动键 L 倾听 · G 采集 · X 拾掇仍可用。</p>
+          <div class="settings-row">
+            <span>循环动作</span>
+            <span class="settings-vol">
+              <button v-for="a in AUTO_LOOP_ACTIONS" :key="a" class="opt-btn vol-btn"
+                :class="{ on: s.auto.actions && s.auto.actions[a] !== false }" @click="onToggleAutoAction(a)">{{ AUTO_LOOP_LABEL[a] }}</button>
+            </span>
+          </div>
+          <div class="settings-row">
+            <span>自动添柴线</span>
+            <span class="settings-vol">
+              <button v-for="n in 6" :key="n" class="opt-btn vol-btn"
+                :class="{ on: (s.auto.feedThreshold || 3) === n }" @click="onSetFeedThreshold(n)">{{ n }}</button>
+            </span>
+          </div>
+          <p class="settings-note">有守夜人时，灯膛余量降到该值即自动添柴；仍受添柴冷却与柴薪库存约束，数值不变。</p>
+          <div class="settings-row">
+            <span>离开即暂停</span>
+            <button class="opt-btn" :class="{ on: s.offlinePause }" @click="toggleOfflinePause">{{ s.offlinePause ? '开' : '关' }}</button>
+          </div>
+          <p class="settings-note">开启后切到后台或锁屏不补算时间；关闭则回到前台按离开时长补算（最多 10 分钟）。</p>
+          <div class="settings-row">
+            <span>固定种子</span>
+            <button class="opt-btn" :class="{ on: s.fixedSeed }" @click="toggleFixedSeed">{{ s.fixedSeed ? '开' : '关' }}</button>
+          </div>
+          <p class="settings-note">关闭时每个新档随机种子；开启后固定为 20261129，便于速通与复现。</p>
+        </details>
 
-        <div class="settings-divider"></div>
-        <div class="settings-row">
-          <span>音效</span>
-          <button class="opt-btn" :class="{ on: soundPrefs.enabled }" @click="toggleSound">{{ soundPrefs.enabled ? '开' : '关' }}</button>
-        </div>
-        <div class="settings-row">
-          <span>音效音量</span>
-          <span class="settings-vol">
-            <button v-for="lv in SOUND_LEVELS" :key="lv.key" class="opt-btn vol-btn"
-              :class="{ on: soundPrefs.level === lv.key }" @click="setSoundLevel(lv.key)">{{ lv.label }}</button>
-          </span>
-        </div>
-        <div class="settings-row">
-          <span>背景音乐</span>
-          <button class="opt-btn" :class="{ on: musicPrefs.enabled }" @click="toggleMusic">{{ musicPrefs.enabled ? '开' : '关' }}</button>
-        </div>
-        <div class="settings-row">
-          <span>音乐音量</span>
-          <span class="settings-vol">
-            <button v-for="lv in MUSIC_LEVELS" :key="lv.key" class="opt-btn vol-btn"
-              :class="{ on: musicPrefs.level === lv.key }" @click="setMusicLevel(lv.key)">{{ lv.label }}</button>
-          </span>
-        </div>
-        <div class="settings-row">
-          <span>场景配乐</span>
-          <button class="opt-btn" :class="{ on: musicPrefs.auto }" @click="toggleMusicAuto">{{ musicPrefs.auto ? '自动推荐 · 开' : '自动推荐 · 关' }}</button>
-        </div>
-        <div class="settings-row" v-if="!musicPrefs.auto">
-          <span>选择曲目</span>
-          <span class="settings-vol">
-            <button v-for="t in TRACKS" :key="t.id" class="opt-btn vol-btn"
-              :class="{ on: musicPrefs.track === t.id }" @click="selectTrack(t.id)">{{ t.name }}</button>
-          </span>
-        </div>
-        <p class="settings-note" v-if="musicPrefs.auto">当前场景：{{ activeTrackName }}</p>
-        <div class="settings-actions">
-          <button class="opt-btn" @click="musicTrack && musicTrack.click()">上传自己的音乐</button>
-          <input ref="musicTrack" type="file" accept="audio/*" class="hidden-file" @change="onCustomMusic" />
-        </div>
-        <p class="settings-note" v-if="customName">已载入：{{ customName }}（仅本次打开有效，刷新后需重新上传）</p>
-        <p class="settings-note">音效实时合成；背景音乐可按场景自动切换，或手动指定 / 上传。</p>
+        <details class="settings-group">
+          <summary>辅助 · 渐弱与叙事强度</summary>
+          <div class="settings-row">
+            <span>辅助渐弱</span>
+            <button class="opt-btn" :class="{ on: s.assist && s.assist.fade !== false }" @click="toggleAssistFade">{{ (s.assist && s.assist.fade !== false) ? '开' : '关' }}</button>
+          </div>
+          <p class="settings-note">辅助随使用与进度渐弱，指路需消耗纤维；当前强度「{{ assistName }}」，每次耗 {{ assistPrice }} 纤维。关闭后坐标恒为精确（如需始终能跳坐标，请先研究「空间折跃」并留足纤维）。建筑/造物用途提示也随此项开启。</p>
+          <div class="settings-row">
+            <span>沉浸模式</span>
+            <button class="opt-btn" :class="{ on: s.immersion }" @click="toggleImmersion">{{ s.immersion ? '开' : '关' }}</button>
+          </div>
+          <p class="settings-note">开启后收起「下一步」精确解法、物品用途提示与一键前往，只保留状态与日志，自己看路。</p>
+          <div class="settings-row">
+            <span>致命事件</span>
+            <button class="opt-btn" :class="{ on: s.narrativeDanger }" @click="toggleNarrativeDanger">{{ s.narrativeDanger ? '开' : '关' }}</button>
+          </div>
+          <p class="settings-note">火灾 / 瘟疫 / 守夜战默认只造成受伤与物资损失；开启后这些大型事件可能令居民死亡。</p>
+        </details>
 
-        <div class="settings-divider"></div>
-        <div class="settings-row">
-          <span>存档</span>
-          <span class="settings-value">{{ savedText }}</span>
-        </div>
-        <p class="settings-note">游戏中每 4 小时自动存档一次（按游戏内时间）；重要操作即时存档。</p>
-        <div class="settings-actions">
-          <button data-sfx="tap" class="opt-btn" @click="exportJson">导出 JSON</button>
-          <button data-sfx="tap" class="opt-btn" @click="fileInput && fileInput.click()">导入 JSON</button>
-          <input ref="fileInput" type="file" accept="application/json,.json" class="hidden-file" @change="importJson" />
-        </div>
-        <p class="settings-note">导出为 JSON 文件；导入会覆盖当前进度，请先备份。</p>
-        <p class="settings-msg" v-if="settingsMsg">{{ settingsMsg }}</p>
+        <details class="settings-group">
+          <summary>音画 · 音效与场景配乐</summary>
+          <div class="settings-row">
+            <span>音效</span>
+            <button class="opt-btn" :class="{ on: soundPrefs.enabled }" @click="toggleSound">{{ soundPrefs.enabled ? '开' : '关' }}</button>
+          </div>
+          <div class="settings-row">
+            <span>音效音量</span>
+            <span class="settings-vol">
+              <button v-for="lv in SOUND_LEVELS" :key="lv.key" class="opt-btn vol-btn"
+                :class="{ on: soundPrefs.level === lv.key }" @click="setSoundLevel(lv.key)">{{ lv.label }}</button>
+            </span>
+          </div>
+          <div class="settings-row">
+            <span>背景音乐</span>
+            <button class="opt-btn" :class="{ on: musicPrefs.enabled }" @click="toggleMusic">{{ musicPrefs.enabled ? '开' : '关' }}</button>
+          </div>
+          <div class="settings-row">
+            <span>音乐音量</span>
+            <span class="settings-vol">
+              <button v-for="lv in MUSIC_LEVELS" :key="lv.key" class="opt-btn vol-btn"
+                :class="{ on: musicPrefs.level === lv.key }" @click="setMusicLevel(lv.key)">{{ lv.label }}</button>
+            </span>
+          </div>
+          <div class="settings-row">
+            <span>场景配乐</span>
+            <button class="opt-btn" :class="{ on: musicPrefs.auto }" @click="toggleMusicAuto">{{ musicPrefs.auto ? '自动推荐 · 开' : '自动推荐 · 关' }}</button>
+          </div>
+          <div class="settings-row" v-if="!musicPrefs.auto">
+            <span>选择曲目</span>
+            <span class="settings-vol">
+              <button v-for="t in TRACKS" :key="t.id" class="opt-btn vol-btn"
+                :class="{ on: musicPrefs.track === t.id }" @click="selectTrack(t.id)">{{ t.name }}</button>
+            </span>
+          </div>
+          <p class="settings-note" v-if="musicPrefs.auto">当前场景：{{ activeTrackName }}</p>
+          <div class="settings-actions">
+            <button class="opt-btn" @click="musicTrack && musicTrack.click()">上传自己的音乐</button>
+            <input ref="musicTrack" type="file" accept="audio/*" class="hidden-file" @change="onCustomMusic" />
+          </div>
+          <p class="settings-note" v-if="customName">已载入：{{ customName }}（仅本次打开有效，刷新后需重新上传）</p>
+          <p class="settings-note">音效实时合成；背景音乐按需加载，可按场景自动切换，或手动指定 / 上传。</p>
+        </details>
 
-        <div class="settings-divider"></div>
-        <div class="settings-row">
-          <span>回到主页</span>
-          <button data-sfx="tap" class="opt-btn" @click="pauseToHome">暂停游戏并回到主页</button>
-        </div>
-        <p class="settings-note">进度会保留，计时暂停；随时可从主页继续。</p>
+        <details class="settings-group">
+          <summary>存档 · 导入导出与重开</summary>
+          <div class="settings-row">
+            <span>存档</span>
+            <span class="settings-value">{{ savedText }}</span>
+          </div>
+          <p class="settings-note">游戏中每 4 小时自动存档一次（按游戏内时间）；重要操作即时存档。</p>
+          <div class="settings-actions">
+            <button data-sfx="tap" class="opt-btn" @click="exportJson">导出 JSON</button>
+            <button data-sfx="tap" class="opt-btn" @click="fileInput && fileInput.click()">导入 JSON</button>
+            <input ref="fileInput" type="file" accept="application/json,.json" class="hidden-file" @change="importJson" />
+          </div>
+          <p class="settings-note">导出为 JSON 文件；导入会覆盖当前进度，请先备份。</p>
+          <p class="settings-msg" v-if="settingsMsg">{{ settingsMsg }}</p>
 
-        <div class="settings-divider"></div>
-        <div class="settings-row">
-          <span>新的一局</span>
-          <button data-sfx="tap" class="opt-btn" @click="startFromBeginning">从头开始</button>
-        </div>
-        <p class="settings-note">从第 1 天重新开局；当前进度会自动备份，误触可恢复。</p>
-        <div class="settings-actions" v-if="backupExists">
-          <button data-sfx="tap" class="opt-btn" @click="restoreBackup">恢复上次进度</button>
-          <button data-sfx="tap" class="opt-btn danger" @click="deleteBackup">删除备份</button>
-        </div>
+          <div class="settings-divider"></div>
+          <div class="settings-row">
+            <span>回到主页</span>
+            <button data-sfx="tap" class="opt-btn" @click="pauseToHome">暂停游戏并回到主页</button>
+          </div>
+          <p class="settings-note">进度会保留，计时暂停；随时可从主页继续。</p>
+
+          <div class="settings-divider"></div>
+          <div class="settings-row">
+            <span>新的一局</span>
+            <button data-sfx="tap" class="opt-btn" @click="startFromBeginning">从头开始</button>
+          </div>
+          <p class="settings-note">从第 1 天重新开局；当前进度会自动备份，误触可恢复。</p>
+          <div class="settings-actions" v-if="backupExists">
+            <button data-sfx="tap" class="opt-btn" @click="restoreBackup">恢复上次进度</button>
+            <button data-sfx="tap" class="opt-btn danger" @click="deleteBackup">删除备份</button>
+          </div>
+        </details>
 
         <div class="settings-actions">
           <button data-sfx="tap" class="opt-btn danger" @click="confirmRestart">彻底清空（含备份）</button>
@@ -2088,9 +2239,49 @@ function onMissionFinish(payload) {
           <div class="guide-next">
             <p class="guide-next-label">下一步</p>
             <p>{{ guideHint }}</p>
+            <p v-if="assistHintsVisible && s.flags.visitor && !s.buildings.stove" class="small">早期目标：建「陷阱」产出生料、建「灶」做成干粮，否则干粮见底居民会走。</p>
           </div>
           <div class="guide-actions">
             <button data-sfx="tap" class="opt-btn" @click="guideView = 'places'">地点 · 一键前往</button>
+            <button data-sfx="tap" class="opt-btn" @click="guideView = 'materials'">材料图鉴</button>
+            <button data-sfx="tap" class="opt-btn" @click="guideView = 'research'">科技 · 空间折跃</button>
+          </div>
+        </template>
+
+        <template v-else-if="guideView === 'materials'">
+          <div class="guide-section">
+            <div class="guide-sec-title guide-sec-row">
+              <span>材料图鉴</span>
+              <button data-sfx="tap" class="opt-btn" @click="guideView = 'next'">← 下一步</button>
+            </div>
+            <div class="guide-place" v-for="m in materialGuide" :key="m.key">
+              <span class="guide-kind">{{ m.unlocked ? '已解锁' : '未解锁' }}</span>
+              <span class="guide-pname">{{ m.name }} {{ m.n }}/{{ m.cap }}</span>
+              <span class="guide-pdetail">{{ m.source }} · {{ m.gate }}</span>
+            </div>
+          </div>
+        </template>
+
+        <template v-else-if="guideView === 'research'">
+          <div class="guide-section">
+            <div class="guide-sec-title guide-sec-row">
+              <span>科技 · 空间折跃</span>
+              <button data-sfx="tap" class="opt-btn" @click="guideView = 'next'">← 下一步</button>
+            </div>
+            <p>{{ techCfg.desc }}</p>
+            <p class="small">测绘台 {{ s.buildings.survey ? '已建' : '未建' }} · 工坊 {{ s.flags.workshop ? '已建' : '未建' }} · 已访地点 {{ techVisited }}/{{ techCfg.visitedPOIs }}</p>
+            <p class="small">材料：铁料 {{ s.res.iron }}/8 · 纤维 {{ s.res.fiber }}/10</p>
+            <template v-if="s.tech?.warp">
+              <p class="guide-next-label">已解锁 · 坐标可直接折跃（仍消耗纤维）</p>
+            </template>
+            <template v-else-if="s.tech?.started">
+              <p>研究中 {{ techPct }}%</p>
+              <div class="scorebar"><i :style="{ width: techPct + '%' }"></i></div>
+            </template>
+            <template v-else>
+              <button data-sfx="tap" class="opt-btn" :disabled="!techReady" @click="startWarpResearch">开始研究</button>
+              <p class="small" v-if="!techReady">满足以上条件后即可开始研究；研究期间需保持灯亮。</p>
+            </template>
           </div>
         </template>
 
@@ -2105,12 +2296,13 @@ function onMissionFinish(payload) {
                 :class="{ on: placeFilter === f.key }" @click="placeFilter = f.key">{{ f.label }}</button>
             </div>
             <div class="guide-place" v-for="p in displayPlaces" :key="p.id">
-              <span class="guide-kind">{{ p.kind }}</span>
+              <span class="guide-kind">{{ p.explored ? '已探明' : p.kind }}</span>
               <span class="guide-pname">{{ p.name }} {{ p.shown }}</span>
               <span class="guide-pdetail">{{ p.obtained ? '已得' : p.visited ? '已访' : p.softDetail }}</span>
+              <span class="guide-go-reason" v-if="p.goReason">{{ p.goReason }}</span>
               <button data-sfx="tap" class="opt-btn" :disabled="!p.canGo" @click="gotoPlace(p)">{{ p.obtained ? '已取得' : '前往' }}</button>
             </div>
-            <p class="small">辅助会随使用与进度渐弱：坐标从精确变模糊，最终只能靠方向自己找。每次指路消耗纤维（越用越贵），可在设置里关闭渐弱。</p>
+            <p class="small">坐标跳转需先研究「空间折跃」；解锁后仍受辅助渐弱与纤维成本约束（可在设置里关闭渐弱）。</p>
           </div>
         </template>
 
@@ -2119,5 +2311,8 @@ function onMissionFinish(payload) {
         </div>
       </div>
     </div>
+
+    <!-- U2：辅助模式物品用途提示浮层（桌面悬停 / 移动长按，沉浸模式不放） -->
+    <div v-if="tip.on" class="item-tip" :style="{ left: tip.x + 'px', top: tip.y + 'px' }" role="tooltip">{{ tip.text }}</div>
   </div>
 </template>

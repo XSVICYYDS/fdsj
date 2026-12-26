@@ -515,10 +515,15 @@ export function startTankExpedition(state) {
 export function settleExpeditionMission(state, progress) {
   const m = state.mission
   if (!m || m.kind !== 'expedition') return false
+  state.mission = null
+  // F-05：「放弃」不发放里程收益；「收兵并结算」按当前进度发放部分收益
+  if (progress.forfeit) {
+    pushLog(state, '你丢下履带车，空手退了回来。')
+    return true
+  }
   const kills = Math.max(0, Math.min(m.params.targets, Math.round(progress.kills || 0)))
   const tr = state.travel
   tr.mileage = (tr.mileage || 0) + kills
-  state.mission = null
   pushLog(state, kills > 0
     ? `履带车带回 ${kills} 方里程。往回走的路不用脚了。`
     : '履带车空着回来了。')

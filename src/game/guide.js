@@ -8,7 +8,15 @@
  */
 import { CFG } from './config.js'
 import { POIS, ENDINGS, RES_NAMES } from './content.js'
-import { dist, lampState } from './state.js'
+import { dist, lampState, buildingCost, canAfford } from './state.js'
+
+/** 与建造层同源的成本缺口描述：避免指引说「材料够了」而建造区却不渲染 */
+function shortageText(state, cost) {
+  const lack = Object.entries(cost)
+    .filter(([k, v]) => (state.res[k] || 0) < v)
+    .map(([k, v]) => `${RES_NAMES[k] || k}${v - (state.res[k] || 0)}`)
+  return lack.length ? `还缺${lack.join('、')}` : ''
+}
 
 /** 结局条件说明：与 travel.js chooseEnding 的判定条件一一对应 */
 export function endingInfo(state) {
@@ -52,7 +60,7 @@ export function guidePlan(state) {
     step('visitor', '接纳第一位访客', state.people.length > 0 || state.flags.workshop,
       '有人来后才解锁棚屋、工坊等建筑；在「中型村落」分配居民干活。'),
     step('stake', '立起界桩', state.flags.stake,
-      '在生火间建「界桩」（方木 20 + 方石 10），之后才能出发去灰原。'),
+      '先建工坊，再在生火间建「界桩」（方木 20 + 方石 10），之后才能出发去灰原。'),
     step('frag', '带回 8 枚残片', frags >= CFG.gate.fragRequired,
       '灰原上散布着 12 枚残片，坐标见「地点」。带回来即入账，无需卸料。',
       clamp(frags, CFG.gate.fragRequired)),
@@ -109,6 +117,7 @@ export function guidePlaces(state) {
       id: p.id, name: p.name, x: p.x, y: p.y,
       kind, detail, obtained,
       visited: visited.includes(p.id),
+      explored: (state.intel?.explored || []).includes(p.id),
       distance: dist(p.x, p.y)
     }
   })
@@ -137,7 +146,12 @@ export function nextHint(state) {
   if (!state.flags.stake) {
     const b = state.buildings
     if (!b.hut) return '先建「棚屋」容纳居民，再安排人拾柴、采石。'
-    if (state.res.wood < 20) return '攒方木 20、方石 10，就能在生火间立「界桩」。'
+    // 与 App.vue buildingKeys + state.js buildingVisible 同源判定：
+    // 界桩需工坊前置 + 方木20/方石10；缺料或工坊未建时绝不说「材料够了」。
+    const cost = buildingCost(state, 'stake')
+    const lack = shortageText(state, cost)
+    if (lack) return `${lack}，才够在生火间立「界桩」。`
+    if (!state.flags.workshop) return '先建「工坊」，再回生火间点「界桩」。'
     return '材料够了，在生火间点「界桩」，打开通往灰原的路。'
   }
   const w = state.wallStock || { cores: 0, iron: 0, stone: 0 }

@@ -15,6 +15,8 @@
   if (params.get('host') !== '1') return;
 
   var STAGE = Number(params.get('stage') || 0);
+  // 沙箱化 iframe 的 origin 为 null，改用随 URL 下发的一次性 nonce 做消息校验
+  var NONCE = params.get('nonce') || '';
   var num = function (k, d) {
     var v = Number(params.get(k));
     return Number.isFinite(v) ? v : d;
@@ -22,7 +24,7 @@
 
   function send(type, payload) {
     try {
-      window.parent.postMessage({ source: 'fdsj-stage', stage: STAGE, type: type, payload: payload || {} }, '*');
+      window.parent.postMessage({ source: 'fdsj-stage', stage: STAGE, nonce: NONCE, type: type, payload: payload || {} }, '*');
     } catch (e) { /* 独立打开时忽略 */ }
   }
 
@@ -214,13 +216,11 @@
     var KEY = 'tankBattleSave_v1';
     var targets = Math.max(1, Math.floor(num('targets', 3)));
     var baseline = null;
+    var lastData = null;
 
-    function readSave() {
-      try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; }
-    }
-
-    function report() {
-      var data = readSave();
+    // 沙箱化 iframe（无 allow-same-origin）无法访问 localStorage，
+    // 改由 adapter-pre.js 派发的 fdsj:tank-save 事件 detail 直接取存档；独立打开时仍兼容 localStorage。
+    function report(data) {
       if (!data || !data.stats) return;
       if (baseline === null) baseline = data.stats.kills || 0;
       var kills = Math.max(0, (data.stats.kills || 0) - baseline);
@@ -236,8 +236,14 @@
       }
     }
 
-    window.addEventListener('fdsj:tank-save', report);
-    baseline = (readSave() || { stats: {} }).stats.kills || 0;
+    window.addEventListener('fdsj:tank-save', function (e) {
+      lastData = e.detail;
+      report(e.detail);
+    });
+    try {
+      var initial = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (initial && initial.stats) baseline = initial.stats.kills || 0;
+    } catch (e) { /* 沙箱下 localStorage 不可用，baseline 由首条事件决定 */ }
 
     setTimeout(function () {
       var card = document.querySelector('.mode-card[data-mode="practice"]');
@@ -249,7 +255,7 @@
       }, 180);
     }, 150);
 
-    setInterval(report, 800);
+    setInterval(function () { if (lastData) report(lastData); }, 800);
   }
 
   // ---------- 阶段四：门后（体素） ----------

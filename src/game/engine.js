@@ -1,9 +1,10 @@
-import { CFG } from './config.js'
+import { CFG, CALENDAR } from './config.js'
 import { EVENTS, WHISPERS, WHISPERS_EXTRA, MARK_LINES, RES_NAMES } from './content.js'
+import { merchantOffers, merchantIntel, residentIntel, shouldGiveIntel } from './intel.js'
 import { buildMission, RAID_WAVES } from './mission.js'
 import {
   rand, randInt, pushLog, gainRes, canAfford, pay, buildingCost, lampState, housingCap,
-  effectiveWorkers, workerOutput, jobAvailable, defense, rectRadius, phase, hpMax
+  effectiveWorkers, workerOutput, jobAvailable, defense, rectRadius, phase, hpMax, playerAttack
 } from './state.js'
 import {
   move, returnHome, travelTo, stopTravel, buildOutpost, fastTravel, unloadAtWall, buildGate, combatAction,
@@ -259,6 +260,8 @@ export function triggerEvent(state, size = null) {
   const dark = lampState(state) === 'out'
   const pool = EVENTS.filter((e) => {
     if (!e.w || (e.once && state.event.done[e.id])) return false
+    // 哑商驻留期间不再重复触发新哑商事件，改由「与哑商交易」入口 reopen
+    if (e.id === 'merchant' && state.merchantStay) return false
     // size 指定时只从对应规模的事件池抽取；未指定（兼容旧调用）则全池
     if (size && e.size !== size) return false
     if (e.hidden || e.minPop && state.people.length < e.minPop) return false
@@ -276,8 +279,80 @@ export function triggerEvent(state, size = null) {
   const text = ev.text || (ev.id === 'whisper' ? randomWhisper(state) :
     ev.id === 'notice' ? `第 ${CFG.rect.R0 - rectRadius(state) + 1} 次裁剪完成。` : ev.name)
   state.event.current = { id: ev.id, text }
+  if (ev.id === 'merchant') {
+    // 单一数据源：报价、过场价签、结算全部读 current.offers，避免三处漂移
+    const bundle = merchantOffers(state)
+    state.event.current.offers = bundle.offers
+    state.event.current.leave = bundle.leave
+    state.merchantStay = {
+      leaveAtS: state.t + CFG.merchant.stayDays * CALENDAR.daySeconds,
+      refreshedAtS: state.t
+    }
+    pushLog(state, merchantIntel(state))
+  }
   // once 标记改到 eventOption 结算时写入：随手关掉弹窗不该永久丢失一次性事件
   pushLog(state, text)
+}
+
+/** 驻留期内再次找哑商交易：按日刷新货单，到期自动离开（U5-c / U5-d） */
+export function openMerchant(state) {
+  if (!state.merchantStay || state.event.current) return false
+  const day = Math.floor(state.t / CALENDAR.daySeconds)
+  const lastDay = Math.floor((state.merchantStay.refreshedAtS || 0) / CALENDAR.daySeconds)
+  if (day > lastDay) {
+    const bundle = merchantOffers(state)
+    state.merchantStay.refreshedAtS = state.t
+    state.merchantStay.offers = bundle.offers
+    pushLog(state, '哑商换了一批货。')
+  }
+  const offers = state.merchantStay.offers || merchantOffers(state).offers
+  state.event.current = {
+    id: 'merchant',
+    text: '哑商还没收摊，又比划着让你挑。',
+    offers,
+    leave: CFG.merchant.leave
+  }
+  return true
+}
+
+/** 哑商限时驻留到期：写日志并清空 */
+function processMerchantStay(state) {
+  const stay = state.merchantStay
+  if (!stay || state.t < stay.leaveAtS) return
+  state.merchantStay = null
+  pushLog(state, '哑商收起摊子，往灰原深处走了。')
+}
+
+/**
+ * 科技研究（U8）：按游戏秒推进「空间折跃」进度，与岗位产出同构，受灯态影响。
+ * 条件满足且进度满时解锁 state.tech.warp 并写日志；老档默认未解锁，不改既有平衡。
+ */
+function processResearch(state) {
+  const tech = state.tech || (state.tech = { warp: false, progress: 0 })
+  if (tech.warp || !tech.started || state.ending) return
+  const cfg = CFG.tech.warp
+  const factor = lampState(state) === 'bright' ? 1 : lampState(state) === 'dim' ? 0.5 : 0
+  tech.progress = Math.min(cfg.researchS, (tech.progress || 0) + 5 * factor)
+  if (tech.progress >= cfg.researchS) {
+    tech.warp = true
+    pushLog(state, '空间折跃成了。灰原上的坐标，现在能一步跨过去。')
+  }
+}
+
+/** 手动发起研究：校验前置条件并扣除材料，进度交给 settle 按秒推进 */
+export function startResearch(state, key = 'warp') {
+  if (key !== 'warp') return false
+  const tech = state.tech || (state.tech = { warp: false, progress: 0 })
+  if (tech.warp || tech.started || state.ending) return false
+  const cfg = CFG.tech.warp
+  if ((cfg.needSurvey && state.buildings.survey < 1) ||
+      (cfg.needWorkshop && !state.flags.workshop) ||
+      (state.travel.visited || []).length < cfg.visitedPOIs ||
+      !canAfford(state, cfg.cost)) return false
+  pay(state, cfg.cost)
+  tech.started = true
+  pushLog(state, '你在测绘台前摊开坐标，开始推演空间折跃。')
+  return true
 }
 
 function randomWhisper(state) {
@@ -380,6 +455,8 @@ function settle(state) {
   processRaid(state)
   processEvent(state)
   processReward(state)
+  processMerchantStay(state)
+  processResearch(state)
   processAutoTravel(state)
   processAuto(state)
 }
@@ -455,7 +532,17 @@ export function performAction(state, key) {
   if (key === 'listen') {
     if (state.cd.listen > 0) return false
     state.cd.listen = CFG.actions.listen.cd
-    pushLog(state, randomWhisper(state))
+    // U5-a：居民/哑商情报层，只读既有状态，点亮对应 POI 供指引图鉴标「已探明」
+    if (state.people.length > 0 && shouldGiveIntel(state)) {
+      const intel = residentIntel(state)
+      if (intel.poiId) {
+        if (!state.intel) state.intel = { explored: [] }
+        if (!state.intel.explored.includes(intel.poiId)) state.intel.explored.push(intel.poiId)
+      }
+      pushLog(state, intel.text)
+    } else {
+      pushLog(state, randomWhisper(state))
+    }
     return true
   }
   if (key === 'gather') {
@@ -551,6 +638,19 @@ export function assignJob(state, id, job) {
   return true
 }
 
+/** 惊喜事件中的居民伤亡：叙事强度关闭时只致伤，不致死 */
+function harmResident(state, fatal, lines) {
+  if (!state.people.length) return
+  const idx = randInt(state, 0, state.people.length - 1)
+  if (fatal && state.narrativeDanger) {
+    state.people.splice(idx, 1)
+    lines.push('一个居民没能挺过去。')
+  } else {
+    state.people[idx].injuryS = CFG.resident.injuryMin * 60
+    lines.push('一个居民伤了，躺在自己的格子里。')
+  }
+}
+
 export function eventOption(state, index) {
   const cur = state.event.current
   if (!cur) return false
@@ -578,13 +678,20 @@ export function eventOption(state, index) {
       lines.push('陷阱会多产一些。灯烧得也快了。')
       break
     case 'merchant': {
-      const offer = CFG.merchant.offers[index]
+      // 报价从事件自带 offers 单一数据源读取（旧档/单测无 offers 时回落 CFG.merchant.offers）
+      const offers = cur.offers || CFG.merchant.offers
+      const offer = offers[index]
       if (offer && canAfford(state, offer.cost)) {
         // 与其它产出走同一条库存上限逻辑：达到上限后多出的部分不再入库
         for (const [k, v] of Object.entries(offer.cost)) state.res[k] -= v
-        for (const [k, v] of Object.entries(offer.gain)) gainRes(state, k, v)
+        for (const [k, v] of Object.entries(offer.gain || {})) gainRes(state, k, v)
+        for (const [k, v] of Object.entries(offer.gainInv || {})) {
+          state.inventory[k] = (state.inventory[k] || 0) + v
+        }
         lines.push(offer.reply)
-      } else lines.push('他收回了手。')
+        if (rand(state) < 0.5) lines.push(merchantIntel(state))
+      } else if (offer) lines.push('他收回了手。')
+      // 选「离开」只收起弹窗，不清 merchantStay：驻留期内仍可再次交易（U5-c）
       break
     }
     case 'whisper':
@@ -608,6 +715,50 @@ export function eventOption(state, index) {
       state.res.fuel = Math.max(0, state.res.fuel - 5)
       lines.push('柴薪少了五。')
       break
+    case 'fire': {
+      const burn = (k, p) => { state.res[k] = Math.max(0, Math.floor(state.res[k] * (1 - p))) }
+      if (index === 0) {
+        burn('fuel', 0.3)
+        burn('wood', 0.3)
+        if (rand(state) < 0.2) harmResident(state, true, lines)
+        lines.push('你抢出一部分柴与方木。')
+      } else {
+        burn('fuel', 0.5)
+        burn('wood', 0.3)
+        lines.push('你带人撤到空地上，看着火自己烧完。')
+      }
+      break
+    }
+    case 'plague': {
+      const potions = Math.min(2, state.inventory.potion || 0)
+      if (index === 0 && potions > 0) {
+        state.inventory.potion -= potions
+        lines.push(`分出${potions}副汤药，咳声慢慢停了。`)
+      } else {
+        if (index === 0) lines.push('没有汤药可发。')
+        harmResident(state, true, lines)
+        lines.push('你把病倒的人隔在屋角。')
+      }
+      break
+    }
+    case 'war': {
+      if (index === 0) {
+        const power = playerAttack(state) + defense(state) + ((state.inventory.potion || 0) > 0 ? 4 : 0)
+        if (power >= 12 || rand(state) < 0.4) {
+          gainRes(state, 'iron', 6)
+          gainRes(state, 'food', 8)
+          lines.push('守夜的人顶住了整列阴影，还捡回铁与干粮。')
+        } else {
+          harmResident(state, true, lines)
+          lines.push('阵线被压穿了一角。')
+        }
+      } else {
+        state.res.fuel = Math.max(0, state.res.fuel - 8)
+        harmResident(state, false, lines)
+        lines.push('你退守方室，阴影带走了些柴。')
+      }
+      break
+    }
     case 'knock':
       if (index === 0) { gainRes(state, 'iron', 8); lines.push('门外没有人。地上放着铁。') }
       break
@@ -626,7 +777,7 @@ export function eventOption(state, index) {
     default:
       break
   }
-  if (choice) lines.push(choice)
+  if (choice && cur.id !== 'merchant') lines.push(choice)
   // 只有真正做出选择才把 once 事件记为已完成；未选择（关闭弹窗）保留再次触发机会
   if (ev && ev.once) state.event.done[cur.id] = true
   state.event.current = null
@@ -682,6 +833,8 @@ export function dispatch(state, action, payload) {
   if (action === 'job') return assignJob(state, payload.id, payload.job)
   if (action === 'event') return eventOption(state, payload)
   if (action === 'dismissEvent') return dismissEvent(state)
+  if (action === 'openMerchant') return openMerchant(state)
+  if (action === 'research') return startResearch(state, payload)
   if (action === 'move') return move(state, payload)
   if (action === 'return') return returnHome(state)
   if (action === 'goto') return travelTo(state, payload?.x, payload?.y)

@@ -40,8 +40,9 @@ export const CFG = {
   combat: {
     playerHp: 20, playerBaseAtk: 1,
     // sword 为新增的剑类武器：伤害与裁刀同档，触发火柴人射击玩法，不改变既有武器数值
-    weapons: { spear: 2, ironSpear: 4, cleaver: 7, sword: 7 },
-    armors: { hideArmor: 5, ironArmor: 10 },
+    // boneFork 为木矛(2)与铁矛(4)之间的过渡武器，boneArmor 为皮甲(5)之前的过渡护甲
+    weapons: { spear: 2, boneFork: 3, ironSpear: 4, cleaver: 7, sword: 7 },
+    armors: { boneArmor: 3, hideArmor: 5, ironArmor: 10 },
     potionHeal: 8,
     enemies: {
       shade: { name: '蚀影', hp: 6, atk: 2, def: 0 },
@@ -63,31 +64,34 @@ export const CFG = {
     raw: { base: 20, per: { jar: 20 } },
     food: { base: 30, per: { jar: 40 } }
   },
+  // desc 供辅助模式的悬停/长按提示与指引「材料图鉴」共用，避免又一套漂移；沉浸模式不放
   buildings: {
-    woodpile: { name: '柴堆', base: { wood: 10 }, mult: 1.5, max: 5 },
-    hut: { name: '棚屋', base: { wood: 20 }, mult: 1.6, max: 6 },
-    stonehouse: { name: '石屋', base: { wood: 30, stone: 30 }, mult: 1.6, max: 3 },
-    trap: { name: '陷阱', base: { wood: 10 }, mult: 1.2, max: 12 },
-    stove: { name: '灶', base: { wood: 20, stone: 10 }, mult: 1.0, max: 3 },
-    rack: { name: '木架', base: { wood: 15 }, mult: 1.5, max: 4 },
-    silo: { name: '石仓', base: { stone: 20 }, mult: 1.5, max: 4 },
-    jar: { name: '粮瓮', base: { wood: 10, stone: 5 }, mult: 1.5, max: 4 },
-    workshop: { name: '工坊', base: { wood: 40, stone: 30 }, mult: 1, max: 1 },
-    stake: { name: '界桩', base: { wood: 20, stone: 10 }, mult: 1, max: 1 },
-    survey: { name: '测绘台', base: { stone: 30, iron: 5 }, mult: 1, max: 1 }
+    woodpile: { name: '柴堆', base: { wood: 10 }, mult: 1.5, max: 5, desc: '柴薪上限 +50。柴薪用来添柴、制灶，是最基础的燃料。' },
+    hut: { name: '棚屋', base: { wood: 20 }, mult: 1.6, max: 6, desc: '容纳 2 名居民，解锁工坊与更多岗位。' },
+    stonehouse: { name: '石屋', base: { wood: 30, stone: 30 }, mult: 1.6, max: 3, desc: '容纳 4 名居民，支撑中后期人口与岗位分工。' },
+    trap: { name: '陷阱', base: { wood: 10 }, mult: 1.2, max: 12, desc: '每 3 分钟产 1 份生料，附带纤维；是灶的上游。' },
+    stove: { name: '灶', base: { wood: 20, stone: 10 }, mult: 1.0, max: 3, desc: '生料2+柴薪1 → 干粮4，喂饱居民，否则他们会饿走。' },
+    rack: { name: '木架', base: { wood: 15 }, mult: 1.5, max: 4, desc: '方木上限 +50。方木用于建造与削制木矛。' },
+    silo: { name: '石仓', base: { stone: 20 }, mult: 1.5, max: 4, desc: '方石上限 +50、铁料上限 +20，供建门与打造铁器。' },
+    jar: { name: '粮瓮', base: { wood: 10, stone: 5 }, mult: 1.5, max: 4, desc: '生料上限 +20、干粮上限 +40，囤积食物链物资。' },
+    workshop: { name: '工坊', base: { wood: 40, stone: 30 }, mult: 1, max: 1, desc: '解锁掘铁岗位与制造清单，也是立界桩的前置。' },
+    stake: { name: '界桩', base: { wood: 20, stone: 10 }, mult: 1, max: 1, desc: '方木20+方石10，立于生火间，打开通往灰原的路。' },
+    survey: { name: '测绘台', base: { stone: 30, iron: 5 }, mult: 1, max: 1, desc: '显示已访地点坐标与地图标记，是研究「空间折跃」的前置。' }
   },
   housing: { hut: 2, stonehouse: 4 },
   crafts: {
-    ironSpear: { name: '铁矛', cost: { iron: 3, wood: 2 } },
-    cleaver: { name: '裁刀', cost: { iron: 12, stone: 6 } },
-    hideArmor: { name: '皮甲', cost: { fiber: 8 } },
-    ironArmor: { name: '铁甲', cost: { iron: 6, fiber: 2 } },
-    potion: { name: '汤药', cost: { fiber: 4, raw: 2 } },
-    pack: { name: '背架', cost: { fiber: 6 }, mult: 1.6, max: 3 },
+    boneFork: { name: '骨叉', cost: { wood: 5, fiber: 2 }, atk: 3, desc: '攻 +3（含基础共 4），木矛与铁矛之间的过渡武器。' },
+    ironSpear: { name: '铁矛', cost: { iron: 3, wood: 2 }, atk: 4, desc: '攻 +4（含基础共 5），前期主力铁器。' },
+    cleaver: { name: '裁刀', cost: { iron: 12, stone: 6 }, atk: 7, desc: '攻 +7（含基础共 8），高阶近战武器。' },
+    boneArmor: { name: '骨甲', cost: { fiber: 4, wood: 5 }, def: 3, desc: '生命上限 +3，皮甲之前的过渡护甲。' },
+    hideArmor: { name: '皮甲', cost: { fiber: 8 }, def: 5, desc: '生命上限 +5，轻便护甲。' },
+    ironArmor: { name: '铁甲', cost: { iron: 6, fiber: 2 }, def: 10, desc: '生命上限 +10，最坚固的护甲。' },
+    potion: { name: '汤药', cost: { fiber: 4, raw: 2 }, desc: '战斗中饮下回复 8 点生命，也是「病」事件的药材。' },
+    pack: { name: '背架', cost: { fiber: 6 }, mult: 1.6, max: 3, desc: '背包负重 +10，支撑更远的灰原往返。' },
     // 新增：履带车是「坦克远征」小游戏的入场券，不占用原有产出曲线
-    tank: { name: '履带车', cost: { iron: 25, wood: 20 } },
+    tank: { name: '履带车', cost: { iron: 25, wood: 20 }, desc: '履带车远征的入场券，可压过格子线。' },
     // 新增：剑解锁「火柴人射击」玩法；成本取裁刀同档，不改动既有曲线
-    sword: { name: '剑', cost: { iron: 12, stone: 6 } }
+    sword: { name: '剑', cost: { iron: 12, stone: 6 }, atk: 7, desc: '攻 +7（含基础共 8），并解锁火柴人射击玩法。' }
   },
   // 视觉发现：像素包集满即全局转彩色；飞船是灰原上的一次性剧情节点，剧情完成后解锁 3D 星球。
   // 纯视觉/剧情开关，不参与任何资源产出与消耗。
@@ -103,13 +107,32 @@ export const CFG = {
   event: { small: 4 * 60, medium: 6 * 60, large: 12 * 60 },
   // 自动化：有守夜人时，灯膛余量降到该阈值即自动添柴（沿用手动添柴的消耗与冷却）
   auto: { feedThreshold: 3 },
-  // 哑商报价：文案、付出、所得集中定义，事件文案/结算/界面置灰三处共用，避免数值漂移。
+  // 哑商常驻基础货单：文案、付出、所得集中定义，事件文案/结算/界面置灰三处共用，避免数值漂移。
+  // 到访时再按库存富余度动态追加 2–3 条（见 intel.js），合计 6–8 个可见交易项。
   merchant: {
     offers: [
       { label: '方石10换铁料4', cost: { stone: 10 }, gain: { iron: 4 }, reply: '他递过四块铁料。' },
-      { label: '干粮10换纤维6', cost: { food: 10 }, gain: { fiber: 6 }, reply: '他递过六束纤维。' }
+      { label: '干粮10换纤维6', cost: { food: 10 }, gain: { fiber: 6 }, reply: '他递过六束纤维。' },
+      { label: '柴薪12换方石6', cost: { fuel: 12 }, gain: { stone: 6 }, reply: '他推来六块方石。' },
+      { label: '方木15换生料8', cost: { wood: 15 }, gain: { raw: 8 }, reply: '他放下八份生料。' },
+      { label: '纤维8换汤药2', cost: { fiber: 8 }, gainInv: { potion: 2 }, reply: '他递过两副汤药。' }
     ],
-    leave: '离开'
+    leave: '离开',
+    // 限时驻留：驻留 N 天，每日刷新一批货单，到期自行离开
+    stayDays: 2,
+    refreshDays: 1
+  },
+  // 科技研究：以「空间折跃」作为坐标跳转的里程碑门槛，复用既有资源与测绘台，不引入新产出曲线（U8）
+  tech: {
+    warp: {
+      name: '空间折跃',
+      needSurvey: true,
+      needWorkshop: true,
+      visitedPOIs: 4,
+      cost: { iron: 8, fiber: 10 },
+      researchS: 600,
+      desc: '测绘台 + 工坊 + 已访 4 处地点 + 铁料8 / 纤维10，研究 10 分钟后解锁坐标折跃。'
+    }
   },
   // 自动存档间隔：每 4 游戏小时存档一次（1 游戏小时 = 60 游戏秒，故 240 秒）
   save: { intervalS: 4 * 60 }

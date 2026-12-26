@@ -98,7 +98,8 @@ export class MusicEngine {
     try {
       this.el.loop = true
       this.el.volume = musicVolume(this.prefs.level)
-      this.el.preload = 'auto'
+      // 不预下载：BGM 受浏览器自动播放策略约束，必须等首次手势才加载与播放
+      this.el.preload = 'none'
     } catch (e) { /* ignore */ }
   }
 
@@ -107,6 +108,8 @@ export class MusicEngine {
     this.userActed = true
     if (!this.prefs.enabled || !this.el) return false
     try {
+      // 首次手势才赋 src 并 load()，避免首屏即下载 1.2 MB 的 room.mp3
+      if (!this.el.src) this.switchTo(this.currentTrack || 'room')
       if (!this.el.paused) return true
       const p = this.el.play()
       if (p && typeof p.catch === 'function') p.catch(() => {})

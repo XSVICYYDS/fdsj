@@ -113,9 +113,10 @@ export function buildMission(kind, ctx = {}) {
   return mission
 }
 
-/** 子游戏入口地址。base 用相对路径，dev 与 dist 都能命中。 */
-export function missionUrl(mission) {
+/** 子游戏入口地址。base 用相对路径，dev 与 dist 都能命中；nonce 供沙箱化 iframe 做消息同源校验。 */
+export function missionUrl(mission, nonce = '') {
   const q = new URLSearchParams({ host: '1', stage: String(mission.stage), ...mapParams(mission.params) })
+  if (nonce) q.set('nonce', nonce)
   return `./integration/stages/stage${mission.stage}/index.html?${q.toString()}`
 }
 

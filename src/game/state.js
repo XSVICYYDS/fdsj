@@ -32,6 +32,8 @@ export function createInitialState() {
     immersion: false,
     offlinePause: false,
     fixedSeed: false,
+    // 叙事强度：关闭（默认）时火灾/瘟疫/战争只致伤与损失物资，不造成居民死亡
+    narrativeDanger: false,
     seed: 20261129,
     started: false,
     ending: null,
@@ -104,14 +106,22 @@ export function createInitialState() {
     pixels: [],
     inventory: {
       spear: 0,
+      boneFork: 0,
       ironSpear: 0,
       cleaver: 0,
+      boneArmor: 0,
       hideArmor: 0,
       ironArmor: 0,
       potion: 0,
       pack: 0,
       sword: 0
     },
+    // 只读情报层：explored 记录由居民/哑商线索点亮的 POI（U5-a）
+    intel: { explored: [] },
+    // 哑商限时驻留（U5-c）：null 表示不在场；驻留期间可多次交易、每日刷新货单
+    merchantStay: null,
+    // 科技研究（U8）：warp 为空间折跃解锁标志，progress 按游戏秒推进
+    tech: { warp: false, started: false, progress: 0 },
     stats: { trips: 0, maxDist: 0, raids: 0, combats: 0 },
     combat: null,
     /** 进行中的小游戏任务；非空时主游戏心跳暂停（见 engine.advanceSecond） */
@@ -185,6 +195,20 @@ function sanitizeState(out) {
     : []
   for (const k of Object.keys(out.inventory)) out.inventory[k] = safeNum(out.inventory[k], 0, 0, 999)
   for (const k of Object.keys(out.buildings)) out.buildings[k] = Math.round(safeNum(out.buildings[k], 0, 0, 999))
+  out.intel = {
+    explored: Array.isArray(out.intel?.explored)
+      ? out.intel.explored.filter((x) => typeof x === 'string')
+      : []
+  }
+  out.tech = {
+    warp: out.tech?.warp === true,
+    started: out.tech?.started === true,
+    progress: safeNum(out.tech?.progress, 0, 0, CFG.tech.warp.researchS)
+  }
+  const ms = out.merchantStay
+  out.merchantStay = ms && typeof ms === 'object' && Number.isFinite(ms.leaveAtS)
+    ? { leaveAtS: safeNum(ms.leaveAtS, 0, 0, 1e9), refreshedAtS: safeNum(ms.refreshedAtS, 0, 0, 1e9) }
+    : null
   const tr = out.travel
   tr.x = Math.round(safeNum(tr.x, 0, -1e4, 1e4))
   tr.y = Math.round(safeNum(tr.y, 0, -1e4, 1e4))
@@ -238,6 +262,9 @@ export function normalizeSave(savedRaw) {
     wallStock: { ...base.wallStock, ...saved.wallStock },
     inventory: { ...base.inventory, ...saved.inventory },
     stats: { ...base.stats, ...saved.stats },
+    intel: { ...base.intel, ...saved.intel },
+    tech: { ...base.tech, ...saved.tech },
+    merchantStay: saved.merchantStay === undefined ? base.merchantStay : saved.merchantStay,
     travel: { ...base.travel, ...saved.travel, bag: { ...base.travel.bag, ...saved.travel?.bag } },
     auto: {
       ...base.auto, ...saved.auto,
@@ -250,6 +277,7 @@ export function normalizeSave(savedRaw) {
     immersion: saved.immersion === true,
     offlinePause: saved.offlinePause === true,
     fixedSeed: saved.fixedSeed === true,
+    narrativeDanger: saved.narrativeDanger === true,
     people: Array.isArray(saved.people) ? saved.people : base.people,
     frags: Array.isArray(saved.frags) ? saved.frags : base.frags,
     pixels: Array.isArray(saved.pixels) ? saved.pixels : base.pixels,
@@ -424,7 +452,8 @@ export function pay(state, cost) {
 export function buildingCost(state, key) {
   const def = CFG.buildings[key]
   const cost = {}
-  for (const [res, base] of Object.entries(def.base)) cost[res] = Math.floor(base * def.mult ** state.buildings[key])
+  const level = state.buildings?.[key] || 0
+  for (const [res, base] of Object.entries(def.base)) cost[res] = Math.floor(base * def.mult ** level)
   return cost
 }
 
@@ -460,16 +489,18 @@ export function depositBag(state) {
 }
 
 export function hpMax(state) {
-  return CFG.combat.playerHp + (state.inventory.ironArmor > 0 ? CFG.combat.armors.ironArmor :
-    state.inventory.hideArmor > 0 ? CFG.combat.armors.hideArmor : 0)
+  const a = CFG.combat.armors
+  if (state.inventory.ironArmor > 0) return CFG.combat.playerHp + a.ironArmor
+  if (state.inventory.hideArmor > 0) return CFG.combat.playerHp + a.hideArmor
+  if (state.inventory.boneArmor > 0) return CFG.combat.playerHp + a.boneArmor
+  return CFG.combat.playerHp
 }
 
 export function playerAttack(state) {
   const w = CFG.combat.weapons
-  if (state.inventory.sword > 0) return CFG.combat.playerBaseAtk + w.sword
-  if (state.inventory.cleaver > 0) return CFG.combat.playerBaseAtk + w.cleaver
-  if (state.inventory.ironSpear > 0) return CFG.combat.playerBaseAtk + w.ironSpear
-  if (state.inventory.spear > 0) return CFG.combat.playerBaseAtk + w.spear
+  for (const key of ['sword', 'cleaver', 'ironSpear', 'boneFork', 'spear']) {
+    if (state.inventory[key] > 0) return CFG.combat.playerBaseAtk + w[key]
+  }
   return CFG.combat.playerBaseAtk
 }
 
@@ -478,7 +509,7 @@ export function defense(state) {
   if (ls === 'out') return 0
   const people = state.people.filter((p) => p.job === 'guard' && p.hungerS === 0 && p.sickS <= 0 && p.injuryS <= 0)
   const computed = people.length * CFG.jobs.guardDef +
-    state.inventory.spear * 1 + state.inventory.ironSpear * 2 + state.inventory.cleaver * 3
+    state.inventory.spear * 1 + state.inventory.boneFork * 1 + state.inventory.ironSpear * 2 + state.inventory.cleaver * 3
   // 设计语义：灯「微」时在算出的防御上 −2（仍保留守夜人与武器加成），最低归零
   if (ls === 'dim') return Math.max(0, computed - 2)
   return computed

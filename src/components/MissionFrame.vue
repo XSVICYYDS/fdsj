@@ -7,7 +7,18 @@ const props = defineProps({
 })
 const emit = defineEmits(['finish'])
 
-const url = computed(() => missionUrl(props.mission))
+// 一次性随机 nonce：沙箱化 iframe 的 origin 为 null，改用 nonce + source + stage 校验消息来源
+function makeNonce() {
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    const a = new Uint8Array(12)
+    crypto.getRandomValues(a)
+    return Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('')
+  }
+  return Math.random().toString(36).slice(2) + Date.now().toString(36)
+}
+const nonce = makeNonce()
+const url = computed(() => missionUrl(props.mission, nonce))
+const iframeRef = ref(null)
 const progress = ref({})
 const ready = ref(false)
 const failed = ref(false)
@@ -27,10 +38,11 @@ function checkOrientation() {
 }
 
 function onMessage(e) {
-  // 只接受同源 iframe 的消息；file:// 下 origin 为 "null"，与 location.origin 相等，仍成立。
-  if (e.origin !== window.location.origin) return
+  // 沙箱化 iframe 的 origin 为 null：改用一次性 nonce + 帧窗口 + source/stage 三重校验，
+  // 避免同源/沙箱下任意窗口伪造进度消息。
+  if (iframeRef.value && e.source && e.source !== iframeRef.value.contentWindow) return
   const d = e.data
-  if (!d || d.source !== 'fdsj-stage' || d.stage !== props.mission.stage) return
+  if (!d || d.source !== 'fdsj-stage' || d.stage !== props.mission.stage || d.nonce !== nonce) return
   if (d.type === 'ready') {
     ready.value = true
     failed.value = false
@@ -51,6 +63,10 @@ function onMessage(e) {
   }
 }
 
+// F-05：区分「收兵并结算」（按当前进度发放部分收益）与「放弃」（不结算收益）
+function settleExpedition() {
+  emit('finish', { ...progress.value, forfeit: false, settled: true })
+}
 function forfeit() {
   emit('finish', { ...progress.value, forfeit: true })
 }
@@ -86,13 +102,18 @@ watch(() => props.mission, () => {
         <span class="mission-title">{{ mission.title }}</span>
         <span class="mission-goal">{{ mission.goal }}</span>
         <span class="mission-meter" v-if="progressText">{{ progressText.text }}</span>
-        <button class="mission-exit" @click="forfeit">{{ mission.kind === 'expedition' ? '收兵并结算' : '放弃' }}</button>
+        <template v-if="mission.kind === 'expedition'">
+          <button class="mission-exit" @click="settleExpedition">收兵并结算</button>
+          <button class="mission-exit" @click="forfeit">放弃</button>
+        </template>
+        <button v-else class="mission-exit" @click="forfeit">放弃</button>
       </header>
 
       <div class="rotate-hint" v-if="portraitPhone">请横屏游玩 · 旋转手机后自动继续</div>
 
       <div class="mission-stage">
-        <iframe :src="url" title="mission" allow="fullscreen; pointer-lock"></iframe>
+        <iframe ref="iframeRef" :src="url" title="mission" allow="fullscreen; pointer-lock"
+          sandbox="allow-scripts allow-pointer-lock allow-fullscreen"></iframe>
 
         <div class="mission-wait" v-if="!ready && !failed">
           <p>它在等你。</p>

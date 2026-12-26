@@ -101,6 +101,10 @@ export const EVENTS = [
   { id: 'knock', name: '敲门', size: 'medium', w: 2, once: true, minT: 5400, text: '有人敲门。敲了四下。', options: ['开门', '不开'] },
   { id: 'notice', name: '规整通告', size: 'small', w: 3, needStake: true, text: null },
   { id: 'wick', name: '旧灯芯', size: 'large', w: 1, once: true, text: '灰里埋着一截旧灯芯。它还没有变方。' },
+  // U6：三类大型惊喜事件，沿用 size/w/minPop/options 结构；致死分支受叙事强度开关控制
+  { id: 'fire', name: '火灾', size: 'large', w: 3, text: '柴堆烧起来了。火苗不肯待在方格子里。', options: ['抢救物资', '撤离'] },
+  { id: 'plague', name: '瘟疫', size: 'large', w: 3, minPop: 6, text: '几个人同时咳出方形的声音。病在屋子里传开。', options: ['分发汤药', '隔离'] },
+  { id: 'war', name: '守夜战', size: 'large', w: 3, minPop: 4, text: '一整列阴影停在界桩外，比往常更整齐。', options: ['正面守夜', '退守'] },
   { id: 'reward', name: '回报', size: 'large', w: 0, hidden: true, text: '门口放着一捆干粮。没有脚印。' }
 ]
 

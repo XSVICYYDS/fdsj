@@ -66,10 +66,24 @@ describe('通关指引：下一步建议', () => {
     s.flags.visitor = true
     expect(nextHint(s)).toContain('棚屋')
     s.buildings.hut = 1
-    expect(nextHint(s)).toContain('攒方木')
+    expect(nextHint(s)).toContain('还缺方木')
     s.res.wood = 25
     s.res.stone = 15
     expect(nextHint(s)).toContain('界桩')
+  })
+
+  it('U1-b：界桩提示与建造层同源，材料不足或未建工坊时不说「材料够了」', () => {
+    const s = seeded({ flags: { visitor: true } })
+    s.buildings.hut = 1
+    s.res.wood = 25
+    s.res.stone = 0
+    expect(nextHint(s)).toContain('还缺方石10')
+    expect(nextHint(s)).not.toContain('材料够了')
+    s.res.stone = 15
+    expect(nextHint(s)).toContain('先建「工坊」')
+    expect(nextHint(s)).not.toContain('材料够了')
+    s.flags.workshop = true
+    expect(nextHint(s)).toContain('材料够了')
   })
 
   it('残片、核心、铁料、方石、界墙依次推进', () => {
