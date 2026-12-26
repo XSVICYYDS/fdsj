@@ -68,10 +68,11 @@ for (const [ref, file, mime] of mediaMap) {
   if (!fs.existsSync(p)) { console.warn(`[standalone] 缺少媒体 ${file}`); continue }
   const uri = b64(p, mime)
   const before = html.length
-  // 替换 HTML 标签里的 src
+  // 替换 HTML 标签里的 src 与按需加载用的 data-src
   html = html.split(`src="${ref}"`).join(`src="${uri}"`)
+  html = html.split(`data-src="${ref}"`).join(`data-src="${uri}"`)
   // 不替换 JS 里的路径字面量：运行时 Audio 从 HTML 预置的 <audio> 元素读 src，
-  // Video 从 index.html 的 <video> 元素读 src，避免同一媒体在 JS 里重复内联。
+  // Video 从 index.html 的 <video> 元素读 data-src，避免同一媒体在 JS 里重复内联。
   added += html.length - before
 }
 console.log(`[standalone] 媒体已内联，增加 ${(added / 1024).toFixed(0)} KB`)

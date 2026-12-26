@@ -791,6 +791,7 @@ body.colorful .corner-dock .auto-btn.on { background: var(--line); color: var(--
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overflow-y: auto;
 }
 .settings-panel {
   width: 100%;
@@ -799,6 +800,11 @@ body.colorful .corner-dock .auto-btn.on { background: var(--line); color: var(--
   border: 1px solid var(--line, #111);
   padding: 18px 20px 20px;
   font-size: 14px;
+  /* F-04：设置项分组后内容较长，所有视口均需限高并允许内部滚动，避免宽屏下无滚动条被裁切 */
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 .settings-head {
   display: flex;
