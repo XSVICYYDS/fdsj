@@ -230,6 +230,9 @@ p { margin: 5px 0; }
 }
 .adr-btn:disabled .btn-cost { color: var(--muted); }
 .btn-cost.lack { color: #8a6a5a; }
+/* 哑商促销条目：内侧强调条标明「买一送一 / 限时特惠 / 代金券」，沿用主色不破坏对比度基线 */
+.adr-btn.promo-btn { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.adr-btn.promo-btn:disabled { box-shadow: none; }
 /* 建造按钮：名称与数量分列左右，成本单独一行，避免挤在一起 */
 .build-btn .btn-main {
   display: flex;

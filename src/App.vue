@@ -163,9 +163,15 @@ const merchantOptions = computed(() => {
   if (!merchantEvent.value) return []
   return merchantEvent.value.options.map((text, i) => {
     const offer = merchantEvent.value.offers[i]
-    return { text, ok: !offer || canAfford(s, offer.cost), note: offer?.note || '' }
+    // label 已带【促销标签】时不重复显示 note
+    const note = offer?.note && offer.note !== offer?.promo?.tag ? offer.note : ''
+    return { text, ok: !offer || canAfford(s, offer.cost), note, promo: offer?.promo?.type || '' }
   })
 })
+// 哑商摸彩头：独立于货单的促销入口，成本/奖池集中在 CFG.merchant.promo.lottery
+const lotteryCfg = CFG.merchant.promo.lottery
+const lotteryCostText = Object.entries(lotteryCfg.cost).map(([k, v]) => `${RES_NAMES[k]}${v}`).join(' ')
+const lotteryReady = computed(() => !!s.merchantStay && !merchantEvent.value && canAfford(s, lotteryCfg.cost))
 const enemyName = computed(() => s.combat ? CFG.combat.enemies[s.combat.key].name : '')
 const atWall = computed(() => Math.abs(s.travel.x) + Math.abs(s.travel.y) === CFG.wallDistance)
 const gateVisible = computed(() => atWall.value && s.frags.length >= CFG.gate.fragRequired && !s.flags.gate)
@@ -1296,11 +1302,10 @@ function hideMerchantFx() {
 }
 watch(merchantEvent, (ev) => {
   if (!ev || reducedMotion()) return
-  // 价签取 CFG.merchant 的成本原文，与结算同源；第三框是「离开」
-  const goods = merchantOptions.value.slice(0, CFG.merchant.offers.length).map((o, i) => {
-    const offer = CFG.merchant.offers[i]
-    const cost = Object.entries((offer && offer.cost) || {}).map(([k, v]) => `${RES_NAMES[k]}${v}`).join(' ')
-    return { text: cost || o.text, ok: o.ok }
+  // 价签取当前 offers 的实际成本（含促销折扣），与结算同源；第三框是「离开」
+  const goods = (merchantEvent.value.offers || []).slice(0, CFG.merchant.offers.length).map((offer) => {
+    const cost = Object.entries(offer?.cost || {}).map(([k, v]) => `${RES_NAMES[k]}${v}`).join(' ')
+    return { text: cost || offer?.label || '', ok: canAfford(s, offer?.cost) }
   })
   goods.push({ text: '离开', ok: true })
   merchantFx.goods = goods
@@ -1831,9 +1836,11 @@ function onMissionFinish(payload) {
                 <h3 class="col-title">购买：</h3>
                 <div class="btn-stack">
                   <p class="small">{{ merchantEvent ? merchantEvent.text : '哑商还在灰原边缘等着，货单每天换一批。' }}</p>
+                  <p v-if="!merchantEvent && s.merchantStay" class="small">代金券 ×{{ s.merchantStay.coupon || 0 }} · 买东西可抵半价</p>
                   <button v-if="!merchantEvent && s.merchantStay" class="adr-btn" @click="act('openMerchant')">与哑商交易</button>
+                  <button v-if="!merchantEvent && s.merchantStay" class="adr-btn" :disabled="!lotteryReady" :class="{ cooling: !lotteryReady }" @click="act('merchantLottery')">{{ lotteryCfg.label }}<span class="btn-cost"> · {{ lotteryCostText }} · {{ lotteryCfg.note }}</span></button>
                   <template v-if="merchantEvent">
-                    <button v-for="(opt, i) in merchantOptions" :key="i" class="adr-btn" :disabled="!opt.ok" @click="act('event', i)">{{ opt.text }}<span v-if="opt.note" class="btn-cost"> · {{ opt.note }}</span></button>
+                    <button v-for="(opt, i) in merchantOptions" :key="i" class="adr-btn" :class="{ 'promo-btn': !!opt.promo }" :disabled="!opt.ok" @click="act('event', i)">{{ opt.text }}<span v-if="opt.note" class="btn-cost"> · {{ opt.note }}</span></button>
                   </template>
                 </div>
               </template>

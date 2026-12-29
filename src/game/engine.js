@@ -1,6 +1,6 @@
 import { CFG, CALENDAR } from './config.js'
 import { EVENTS, WHISPERS, WHISPERS_EXTRA, MARK_LINES, RES_NAMES } from './content.js'
-import { merchantOffers, merchantIntel, residentIntel, shouldGiveIntel } from './intel.js'
+import { merchantOffers, merchantIntel, residentIntel, shouldGiveIntel, rollMerchantLottery } from './intel.js'
 import { buildMission, RAID_WAVES } from './mission.js'
 import {
   rand, randInt, pushLog, gainRes, canAfford, pay, buildingCost, lampState, housingCap,
@@ -280,15 +280,19 @@ export function triggerEvent(state, size = null) {
     ev.id === 'notice' ? `第 ${CFG.rect.R0 - rectRadius(state) + 1} 次裁剪完成。` : ev.name)
   state.event.current = { id: ev.id, text }
   if (ev.id === 'merchant') {
+    const P = CFG.merchant.promo
+    // 先建驻留（含代金券），再生成货单，使「凭券半价」首访即生效
+    state.merchantStay = {
+      leaveAtS: state.t + CFG.merchant.stayDays * CALENDAR.daySeconds,
+      refreshedAtS: state.t,
+      coupon: Math.min(P.coupon.max, P.coupon.grant)
+    }
     // 单一数据源：报价、过场价签、结算全部读 current.offers，避免三处漂移
     const bundle = merchantOffers(state)
     state.event.current.offers = bundle.offers
     state.event.current.leave = bundle.leave
-    state.merchantStay = {
-      leaveAtS: state.t + CFG.merchant.stayDays * CALENDAR.daySeconds,
-      refreshedAtS: state.t
-    }
     pushLog(state, merchantIntel(state))
+    pushLog(state, `哑商丢给你 ${P.coupon.grant} 张代金券，买东西能抵半价。`)
   }
   // once 标记改到 eventOption 结算时写入：随手关掉弹窗不该永久丢失一次性事件
   pushLog(state, text)
@@ -300,10 +304,12 @@ export function openMerchant(state) {
   const day = Math.floor(state.t / CALENDAR.daySeconds)
   const lastDay = Math.floor((state.merchantStay.refreshedAtS || 0) / CALENDAR.daySeconds)
   if (day > lastDay) {
-    const bundle = merchantOffers(state)
+    const P = CFG.merchant.promo
     state.merchantStay.refreshedAtS = state.t
+    state.merchantStay.coupon = Math.min(P.coupon.max, (state.merchantStay.coupon || 0) + P.coupon.grant)
+    const bundle = merchantOffers(state)
     state.merchantStay.offers = bundle.offers
-    pushLog(state, '哑商换了一批货。')
+    pushLog(state, '哑商换了一批货，又丢给你一张代金券。')
   }
   const offers = state.merchantStay.offers || merchantOffers(state).offers
   state.event.current = {
@@ -312,6 +318,27 @@ export function openMerchant(state) {
     offers,
     leave: CFG.merchant.leave
   }
+  return true
+}
+
+/**
+ * 摸彩头（哑商促销）：驻留期且无弹窗时可用，扣成本后按奖池加权发奖；
+ * 只发既有资源/装备/代金券，不改产出曲线（奖池见 CFG.merchant.promo.lottery）。
+ */
+export function drawMerchantLottery(state) {
+  if (!state.merchantStay || state.event.current || state.ending) return false
+  const cfg = CFG.merchant.promo.lottery
+  if (!canAfford(state, cfg.cost)) return false
+  for (const [k, v] of Object.entries(cfg.cost)) state.res[k] -= v
+  const prize = rollMerchantLottery(state)
+  for (const [k, v] of Object.entries(prize.gain || {})) gainRes(state, k, v)
+  for (const [k, v] of Object.entries(prize.gainInv || {})) {
+    state.inventory[k] = (state.inventory[k] || 0) + v
+  }
+  if (prize.coupon) {
+    state.merchantStay.coupon = Math.min(CFG.merchant.promo.coupon.max, (state.merchantStay.coupon || 0) + prize.coupon)
+  }
+  pushLog(state, '你摸了一次彩头。' + prize.text)
   return true
 }
 
@@ -688,6 +715,10 @@ export function eventOption(state, index) {
         for (const [k, v] of Object.entries(offer.gainInv || {})) {
           state.inventory[k] = (state.inventory[k] || 0) + v
         }
+        // 代金券条目结算时消耗一张；赠券/刷新赠券见 triggerEvent 与 openMerchant
+        if (offer.useCoupon && state.merchantStay) {
+          state.merchantStay.coupon = Math.max(0, (state.merchantStay.coupon || 0) - 1)
+        }
         lines.push(offer.reply)
         if (rand(state) < 0.5) lines.push(merchantIntel(state))
       } else if (offer) lines.push('他收回了手。')
@@ -834,6 +865,7 @@ export function dispatch(state, action, payload) {
   if (action === 'event') return eventOption(state, payload)
   if (action === 'dismissEvent') return dismissEvent(state)
   if (action === 'openMerchant') return openMerchant(state)
+  if (action === 'merchantLottery') return drawMerchantLottery(state)
   if (action === 'research') return startResearch(state, payload)
   if (action === 'move') return move(state, payload)
   if (action === 'return') return returnHome(state)

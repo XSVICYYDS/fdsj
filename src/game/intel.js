@@ -6,7 +6,7 @@
  *   - 「情报」只读取既有资源、岗位、POI 与半径，与辅助渐弱正交（仅影响出现率/精度）。
  *   - 所有交易报价与结算共用同一 offer 对象，杜绝文案与数值漂移。
  */
-import { CFG } from './config.js'
+import { CFG, CALENDAR } from './config.js'
 import { POIS, RES_NAMES } from './content.js'
 import { resourceCap, rectRadius, dist, randInt, rand } from './state.js'
 
@@ -41,13 +41,86 @@ function unknownPois(state) {
   return POIS.filter((p) => !state.travel.visited.includes(p.id) && !explored.includes(p.id))
 }
 
+/** 当天序号：促销按天确定性轮换，不消耗全局随机序列，同一天货单稳定 */
+function promoDay(state) {
+  return Math.floor((state.t || 0) / CALENDAR.daySeconds)
+}
+
+/** 从 n 个常驻报价中确定性挑 count 个互不相同的下标 */
+function pickIndices(n, day, count) {
+  const used = new Set()
+  const out = []
+  for (let salt = 0; salt < 32 && out.length < count; salt++) {
+    const idx = (((day + 1) * 7 + salt * 3) % n + n) % n
+    if (!used.has(idx)) { used.add(idx); out.push(idx) }
+  }
+  return out
+}
+
+/**
+ * 把四类促销附加到常驻报价（不新增按钮、不改兑换曲线）：
+ * 买一送一、限时特惠、代金券（持券时）按天轮换落到不同常驻项；摸彩头为独立入口。
+ * 所有 label / cost / gain / reply / promo 都写回同一 offer 对象，供选项、价签、结算共用。
+ */
+function applyPromos(base, state) {
+  const day = promoDay(state)
+  const P = CFG.merchant.promo
+  const couponCount = state.merchantStay?.coupon || 0
+  const slots = pickIndices(base.length, day, couponCount > 0 ? 3 : 2)
+  const [bogoIdx, saleIdx, couponIdx] = slots
+
+  // 买一送一：gain / gainInv 翻倍，原 reply 描述单份，追加一句赠品说明
+  if (bogoIdx !== undefined) {
+    const o = base[bogoIdx]
+    const gain = { ...(o.gain || {}) }
+    const gainInv = { ...(o.gainInv || {}) }
+    for (const k of Object.keys(gain)) gain[k] *= 2
+    for (const k of Object.keys(gainInv)) gainInv[k] *= 2
+    base[bogoIdx] = {
+      ...o, gain, gainInv,
+      label: `【${P.bogo.tag}】${o.label}`,
+      reply: (o.reply || '') + P.bogo.extra,
+      note: P.bogo.tag,
+      promo: { type: 'bogo', tag: P.bogo.tag }
+    }
+  }
+  // 限时特惠：只打折 cost，gain / reply 数量语义不变
+  if (saleIdx !== undefined && saleIdx !== bogoIdx) {
+    const o = base[saleIdx]
+    const cost = {}
+    for (const [k, v] of Object.entries(o.cost || {})) cost[k] = Math.max(1, Math.floor(v * P.sale.costMult))
+    base[saleIdx] = {
+      ...o, cost,
+      label: `【${P.sale.tag}】${o.label}`,
+      reply: (o.reply || '') + P.sale.extra,
+      note: P.sale.tag,
+      promo: { type: 'sale', tag: P.sale.tag }
+    }
+  }
+  // 代金券：持券时出现「凭券半价」条目，结算时消耗一张
+  if (couponIdx !== undefined && couponIdx !== bogoIdx && couponIdx !== saleIdx) {
+    const o = base[couponIdx]
+    const cost = {}
+    for (const [k, v] of Object.entries(o.cost || {})) cost[k] = Math.max(1, Math.floor(v * P.coupon.costMult))
+    base[couponIdx] = {
+      ...o, cost,
+      label: `【${P.coupon.tag}】${o.label}`,
+      reply: (o.reply || '') + P.coupon.extra,
+      note: P.coupon.tag,
+      useCoupon: true,
+      promo: { type: 'coupon', tag: P.coupon.tag }
+    }
+  }
+  return base
+}
+
 /**
  * 按库存富余度动态生成 2–3 条报价：
  * 只用富余资源作 cost，gain 优先取当前最稀缺的资源/装备，兑换比随富余度浮动。
  * 与 CFG.merchant.offers 合并后共 6–8 条可见交易项；「离开」固定在末位。
  */
 export function merchantOffers(state) {
-  const base = CFG.merchant.offers.map((o) => ({ ...o, kind: '常驻' }))
+  const base = applyPromos(CFG.merchant.offers.map((o) => ({ ...o, kind: '常驻' })), state)
   const rich = RESOURCE_KEYS
     .map((k) => ({ key: k, level: surplusLevel(state, k) }))
     .filter((x) => x.level >= 2)
@@ -81,6 +154,21 @@ export function merchantOffers(state) {
     })
   }
   return { offers: [...base, ...offers], leave: CFG.merchant.leave }
+}
+
+/**
+ * 摸彩头加权抽取（纯函数，仅推进既有随机序列；只在玩家实际抽奖时调用）：
+ * 奖池集中在 CFG.merchant.promo.lottery.prizes，只发既有资源/装备/代金券。
+ */
+export function rollMerchantLottery(state) {
+  const prizes = CFG.merchant.promo.lottery.prizes
+  const total = prizes.reduce((sum, p) => sum + p.w, 0)
+  let r = rand(state) * total
+  for (const p of prizes) {
+    r -= p.w
+    if (r < 0) return p
+  }
+  return prizes[prizes.length - 1]
 }
 
 /** 哑商情报：剩余安全半径 + 最近未探明 POI 的方位 */

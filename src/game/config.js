@@ -120,7 +120,32 @@ export const CFG = {
     leave: '离开',
     // 限时驻留：驻留 N 天，每日刷新一批货单，到期自行离开
     stayDays: 2,
-    refreshDays: 1
+    refreshDays: 1,
+    // 哑商促销玩法：每日按天确定性轮换，全部附加在常驻报价上，不新增按钮、不改产出曲线
+    promo: {
+      // 买一送一：指定常驻报价的 gain/gainInv 翻倍，附赠句不改原 reply 数量语义
+      bogo: { tag: '买一送一', extra: ' 他又比划着添了同样一份，不要钱。' },
+      // 限时特惠：只打折 cost（向下取整、至少 1），gain 与 reply 数量不变
+      sale: { tag: '限时特惠', costMult: 0.7, extra: ' 今天这个价，过了就没了。' },
+      // 代金券：持券时指定报价 cost 减半，结算消耗 1 张；到访/每日刷新各赠 1 张（上限 max）
+      coupon: { tag: '代金券', costMult: 0.5, max: 3, grant: 1, extra: ' 他收下一张代金券，把价签划掉一半。' },
+      // 摸彩头：购买区独立入口，成本与奖池集中定义；加权抽取，只发既有资源/装备/代金券
+      lottery: {
+        tag: '摸彩头',
+        label: '摸一次彩头',
+        note: '抽奖',
+        cost: { fuel: 6 },
+        prizes: [
+          { w: 22, gain: { iron: 4 }, text: '他倒出四块铁料。' },
+          { w: 20, gain: { fiber: 6 }, text: '他倒出六束纤维。' },
+          { w: 18, gain: { food: 8 }, text: '他倒出八份干粮。' },
+          { w: 14, gainInv: { potion: 1 }, text: '他递过一副汤药。' },
+          { w: 10, gainInv: { boneFork: 1 }, text: '他比划着，塞给你一柄骨叉。' },
+          { w: 10, coupon: 1, text: '他塞给你一张代金券，下次能抵半价。' },
+          { w: 6, text: '他摊开空手，比划着「下次」。' }
+        ]
+      }
+    }
   },
   // 科技研究：以「空间折跃」作为坐标跳转的里程碑门槛，复用既有资源与测绘台，不引入新产出曲线（U8）
   tech: {

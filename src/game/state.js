@@ -207,7 +207,11 @@ function sanitizeState(out) {
   }
   const ms = out.merchantStay
   out.merchantStay = ms && typeof ms === 'object' && Number.isFinite(ms.leaveAtS)
-    ? { leaveAtS: safeNum(ms.leaveAtS, 0, 0, 1e9), refreshedAtS: safeNum(ms.refreshedAtS, 0, 0, 1e9) }
+    ? {
+      leaveAtS: safeNum(ms.leaveAtS, 0, 0, 1e9),
+      refreshedAtS: safeNum(ms.refreshedAtS, 0, 0, 1e9),
+      coupon: Math.round(safeNum(ms.coupon, 0, 0, CFG.merchant.promo.coupon.max))
+    }
     : null
   const tr = out.travel
   tr.x = Math.round(safeNum(tr.x, 0, -1e4, 1e4))
