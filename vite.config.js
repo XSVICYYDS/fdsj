@@ -21,6 +21,23 @@ function copyTree(src, dest) {
   return files
 }
 
+/** integration/ 是主游戏内嵌小游戏外壳，不作为独立站点被搜索引擎收录 */
+function noindexHtml(dir) {
+  let n = 0
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, entry.name)
+    if (entry.isDirectory()) n += noindexHtml(p)
+    else if (entry.name.endsWith('.html')) {
+      const html = fs.readFileSync(p, 'utf8')
+      if (!html.includes('name="robots"')) {
+        fs.writeFileSync(p, html.replace(/<head[^>]*>/i, (m) => `${m}\n  <meta name="robots" content="noindex, nofollow" />`))
+        n++
+      }
+    }
+  }
+  return n
+}
+
 function copyIntegration() {
   return {
     name: 'copy-integration',
@@ -34,7 +51,8 @@ function copyIntegration() {
       }
       fs.rmSync(dest, { recursive: true, force: true })
       const files = copyTree(src, dest)
-      console.log(`[copy-integration] ${files} 个文件 → dist/integration`)
+      const marked = noindexHtml(dest)
+      console.log(`[copy-integration] ${files} 个文件 → dist/integration（${marked} 个 HTML 标记 noindex）`)
     }
   }
 }

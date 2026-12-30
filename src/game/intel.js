@@ -57,10 +57,32 @@ function pickIndices(n, day, count) {
   return out
 }
 
+/** 把 { 资源: 数量 } 格式化为「方石7 铁料4」文案，与结算数量同源 */
+function bundleText(obj) {
+  return Object.entries(obj || {}).map(([k, v]) => `${GAIN_NAMES[k] || RES_NAMES[k] || k}${v}`).join(' ')
+}
+
+/** 由实际 cost / gain 生成报价正文，杜绝「文案写方石10、实扣方石7」的错位 */
+function offerLabel(cost, gain, gainInv) {
+  const g = gain && Object.keys(gain).length ? gain : gainInv
+  return `${bundleText(cost)}换${bundleText(g)}`
+}
+
+/** 折扣节省量：原价与折后价之差 */
+function savingOf(orig, disc) {
+  const diff = {}
+  for (const [k, v] of Object.entries(orig || {})) {
+    const saved = v - (disc[k] ?? v)
+    if (saved > 0) diff[k] = saved
+  }
+  return diff
+}
+
 /**
  * 把四类促销附加到常驻报价（不新增按钮、不改兑换曲线）：
  * 买一送一、限时特惠、代金券（持券时）按天轮换落到不同常驻项；摸彩头为独立入口。
- * 所有 label / cost / gain / reply / promo 都写回同一 offer 对象，供选项、价签、结算共用。
+ * 所有 label / priceText / gainText / note / cost / gain / reply / promo 都写回同一 offer 对象，
+ * 供选项、价签、结算共用，且 label 始终由折后实际数值生成。
  */
 function applyPromos(base, state) {
   const day = promoDay(state)
@@ -69,31 +91,36 @@ function applyPromos(base, state) {
   const slots = pickIndices(base.length, day, couponCount > 0 ? 3 : 2)
   const [bogoIdx, saleIdx, couponIdx] = slots
 
-  // 买一送一：gain / gainInv 翻倍，原 reply 描述单份，追加一句赠品说明
+  // 买一送一：gain / gainInv 翻倍，label 显示实得数量，note 明示「实得…」
   if (bogoIdx !== undefined) {
     const o = base[bogoIdx]
     const gain = { ...(o.gain || {}) }
     const gainInv = { ...(o.gainInv || {}) }
     for (const k of Object.keys(gain)) gain[k] *= 2
     for (const k of Object.keys(gainInv)) gainInv[k] *= 2
+    const priceText = bundleText(o.cost)
+    const gainText = bundleText(Object.keys(gain).length ? gain : gainInv)
     base[bogoIdx] = {
-      ...o, gain, gainInv,
-      label: `【${P.bogo.tag}】${o.label}`,
+      ...o, gain, gainInv, priceText, gainText,
+      label: `【${P.bogo.tag}】${offerLabel(o.cost, gain, gainInv)}`,
       reply: (o.reply || '') + P.bogo.extra,
-      note: P.bogo.tag,
+      note: `实得${gainText}`,
       promo: { type: 'bogo', tag: P.bogo.tag }
     }
   }
-  // 限时特惠：只打折 cost，gain / reply 数量语义不变
+  // 限时特惠：只打折 cost，label 显示实付数量，note 明示「实付… · 省…」
   if (saleIdx !== undefined && saleIdx !== bogoIdx) {
     const o = base[saleIdx]
     const cost = {}
     for (const [k, v] of Object.entries(o.cost || {})) cost[k] = Math.max(1, Math.floor(v * P.sale.costMult))
+    const priceText = bundleText(cost)
+    const gainText = bundleText(Object.keys(o.gain || {}).length ? o.gain : o.gainInv)
+    const saving = bundleText(savingOf(o.cost, cost))
     base[saleIdx] = {
-      ...o, cost,
-      label: `【${P.sale.tag}】${o.label}`,
+      ...o, cost, priceText, gainText,
+      label: `【${P.sale.tag}】${offerLabel(cost, o.gain, o.gainInv)}`,
       reply: (o.reply || '') + P.sale.extra,
-      note: P.sale.tag,
+      note: saving ? `实付${priceText} · 省${saving}` : `实付${priceText}`,
       promo: { type: 'sale', tag: P.sale.tag }
     }
   }
@@ -102,11 +129,14 @@ function applyPromos(base, state) {
     const o = base[couponIdx]
     const cost = {}
     for (const [k, v] of Object.entries(o.cost || {})) cost[k] = Math.max(1, Math.floor(v * P.coupon.costMult))
+    const priceText = bundleText(cost)
+    const gainText = bundleText(Object.keys(o.gain || {}).length ? o.gain : o.gainInv)
+    const saving = bundleText(savingOf(o.cost, cost))
     base[couponIdx] = {
-      ...o, cost,
-      label: `【${P.coupon.tag}】${o.label}`,
+      ...o, cost, priceText, gainText,
+      label: `【${P.coupon.tag}】${offerLabel(cost, o.gain, o.gainInv)}`,
       reply: (o.reply || '') + P.coupon.extra,
-      note: P.coupon.tag,
+      note: saving ? `实付${priceText} · 省${saving}` : `实付${priceText}`,
       useCoupon: true,
       promo: { type: 'coupon', tag: P.coupon.tag }
     }

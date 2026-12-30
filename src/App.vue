@@ -163,15 +163,13 @@ const merchantOptions = computed(() => {
   if (!merchantEvent.value) return []
   return merchantEvent.value.options.map((text, i) => {
     const offer = merchantEvent.value.offers[i]
-    // label 已带【促销标签】时不重复显示 note
-    const note = offer?.note && offer.note !== offer?.promo?.tag ? offer.note : ''
-    return { text, ok: !offer || canAfford(s, offer.cost), note, promo: offer?.promo?.type || '' }
+    return { text, ok: !offer || canAfford(s, offer.cost), note: offer?.note || '', promo: offer?.promo?.type || '' }
   })
 })
 // 哑商摸彩头：独立于货单的促销入口，成本/奖池集中在 CFG.merchant.promo.lottery
 const lotteryCfg = CFG.merchant.promo.lottery
 const lotteryCostText = Object.entries(lotteryCfg.cost).map(([k, v]) => `${RES_NAMES[k]}${v}`).join(' ')
-const lotteryReady = computed(() => !!s.merchantStay && !merchantEvent.value && canAfford(s, lotteryCfg.cost))
+const lotteryReady = computed(() => !!s.merchantStay && !merchantEvent.value && !s.ending && canAfford(s, lotteryCfg.cost))
 const enemyName = computed(() => s.combat ? CFG.combat.enemies[s.combat.key].name : '')
 const atWall = computed(() => Math.abs(s.travel.x) + Math.abs(s.travel.y) === CFG.wallDistance)
 const gateVisible = computed(() => atWall.value && s.frags.length >= CFG.gate.fragRequired && !s.flags.gate)
@@ -1559,7 +1557,6 @@ function onMissionFinish(payload) {
           <button class="adr-btn wide" @click="assistChoice = false">返回</button>
         </div>
       </div>
-      <span class="welcome-foot">竖排的「的」被框住，其余的字没有框。</span>
     </div>
 
     <!-- 任务覆盖层：四个小游戏都从这里进入，结束后把结果回写给主游戏 -->

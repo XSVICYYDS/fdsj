@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { CFG, CALENDAR } from '../src/game/config.js'
+import { RES_NAMES } from '../src/game/content.js'
 import { createInitialState, normalizeSave, dispatch, eventOption } from '../src/game/index.js'
-import { merchantOffers, rollMerchantLottery } from '../src/game/intel.js'
+import { merchantOffers, rollMerchantLottery, GAIN_NAMES } from '../src/game/intel.js'
 import { drawMerchantLottery, tick } from '../src/game/engine.js'
 
 function started(extra = {}) {
@@ -37,11 +38,25 @@ describe('哑商促销玩法', () => {
     expect(types).toContain('bogo')
     expect(types).toContain('sale')
     expect(types).toContain('coupon')
-    // 促销标签与 note、label 同源，避免文案与结算漂移
+    // 促销标签与 note、label 同源；label 由折后实际数值生成，note 明示实付/实得
     for (const o of offers.filter((x) => x.promo)) {
       expect(o.label).toContain(o.promo.tag)
-      expect(o.note).toBe(o.promo.tag)
+      expect(o.note).toMatch(/^(实付|实得)/)
+      expect(o.priceText).toBeTruthy()
+      expect(o.gainText).toBeTruthy()
       expect(o.reply).toContain('他')
+    }
+  })
+
+  it('促销 label / priceText / gainText 与折后 cost / gain 严格一致（P1 回归）', () => {
+    const s = started()
+    s.merchantStay = { leaveAtS: s.t + 2 * CALENDAR.daySeconds, refreshedAtS: s.t, coupon: 1 }
+    const txt = (obj) => Object.entries(obj || {}).map(([k, v]) => `${GAIN_NAMES[k] || RES_NAMES[k] || k}${v}`).join(' ')
+    for (const o of merchantOffers(s).offers.filter((x) => x.promo)) {
+      const gain = Object.keys(o.gain || {}).length ? o.gain : o.gainInv
+      expect(o.priceText).toBe(txt(o.cost))
+      expect(o.gainText).toBe(txt(gain))
+      expect(o.label.replace(/^【[^】]+】/, '')).toBe(`${o.priceText}换${o.gainText}`)
     }
   })
 
@@ -50,7 +65,7 @@ describe('哑商促销玩法', () => {
     const offers = visitMerchant(s)
     const idx = offers.findIndex((o) => o.promo?.type === 'bogo')
     const o = offers[idx]
-    const base = CFG.merchant.offers.find((b) => b.label === o.label.replace(/^【[^】]+】/, ''))
+    const base = CFG.merchant.offers.find((b) => JSON.stringify(b.cost) === JSON.stringify(o.cost))
     for (const [k, v] of Object.entries(base.gain || {})) expect(o.gain[k]).toBe(v * 2)
     for (const [k, v] of Object.entries(base.gainInv || {})) expect(o.gainInv[k]).toBe(v * 2)
     const costKey = Object.keys(o.cost)[0]
@@ -69,7 +84,7 @@ describe('哑商促销玩法', () => {
     const s = started()
     const offers = visitMerchant(s)
     const o = offers.find((x) => x.promo?.type === 'sale')
-    const base = CFG.merchant.offers.find((b) => o.label.includes(b.label))
+    const base = CFG.merchant.offers.find((b) => JSON.stringify(b.gain || {}) === JSON.stringify(o.gain || {}) && JSON.stringify(b.gainInv || {}) === JSON.stringify(o.gainInv || {}))
     expect(base).toBeTruthy()
     expect(o.gain).toEqual(base.gain)
     expect(o.gainInv).toEqual(base.gainInv)
@@ -84,7 +99,7 @@ describe('哑商促销玩法', () => {
     const idx = offers.findIndex((o) => o.promo?.type === 'coupon')
     const o = offers[idx]
     expect(o.useCoupon).toBe(true)
-    const base = CFG.merchant.offers.find((b) => o.label.includes(b.label))
+    const base = CFG.merchant.offers.find((b) => JSON.stringify(b.gain || {}) === JSON.stringify(o.gain || {}) && JSON.stringify(b.gainInv || {}) === JSON.stringify(o.gainInv || {}))
     const costKey = Object.keys(base.cost)[0]
     expect(o.cost[costKey]).toBe(Math.floor(base.cost[costKey] * CFG.merchant.promo.coupon.costMult))
     const before = s.merchantStay.coupon

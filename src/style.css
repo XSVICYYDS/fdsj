@@ -2402,3 +2402,6 @@ body.night .guide-panel .opt-btn.on { background: var(--line, #f2f2f2); color: v
 .guide-go-reason { font-size: 11px; color: var(--muted); }
 .scorebar { height: 6px; background: var(--soft-line); border-radius: 99px; overflow: hidden; margin: 8px 0; }
 .scorebar i { display: block; height: 100%; background: var(--accent); }
+
+/* 视觉隐藏的语义主标题：供屏幕阅读器与 SEO 使用，不改变黑白纸感画面 */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

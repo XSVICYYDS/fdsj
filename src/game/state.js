@@ -396,7 +396,15 @@ export function randInt(state, min, max) {
  * 原实现用 unshift，同批文本会倒序，叙事因果被打乱。
  */
 export function pushLog(state, ...lines) {
-  state.log.push(...lines.filter(Boolean))
+  for (const line of lines) {
+    if (!line) continue
+    const last = state.log[state.log.length - 1]
+    const m = typeof last === 'string' && last.match(/ ×(\d+)$/)
+    const base = m ? last.slice(0, -m[0].length) : last
+    // 连续相同的日志合并为「… ×N」，避免连续添柴「灯膛满了。」/连续抽奖刷屏
+    if (base === line) state.log[state.log.length - 1] = `${line} ×${m ? Number(m[1]) + 1 : 2}`
+    else state.log.push(line)
+  }
   if (state.log.length > 8) state.log.splice(0, state.log.length - 8)
 }
 

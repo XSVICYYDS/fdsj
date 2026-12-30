@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /fdsj/integration/
+Disallow: /integration/
+
+Sitemap: https://xsvicyyds.github.io/fdsj/sitemap.xml
